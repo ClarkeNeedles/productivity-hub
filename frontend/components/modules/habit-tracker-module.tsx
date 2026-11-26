@@ -7,7 +7,8 @@ import { HABIT_TRACKER_MODULE_ID } from "@/configs/modules-config";
 import { HabitListMetric } from "@/components/metrics/habit-list-metric";
 import { useHabitTrackerStore } from "@/providers/modules-store-provider";
 import { getLocalDateKey, isHabitDueOnDate, type Habit } from "@/stores/habit-tracker-store";
-import { HabitsCompletedTodayMetric } from "../metrics/habits-completed-metric";
+import { HabitsCompletedTodayMetric } from "@/components/metrics/habits-completed-metric";
+import { HabitHeatmapMetric } from "@/components/metrics/habit-heatmap-metric";
 
 function HabitTrackerPage() {
   const habits = useHabitTrackerStore((state) => state.habits);
@@ -46,6 +47,18 @@ function HabitTrackerPage() {
 
           <HabitsCompletedTodayMetric />
         </aside>
+      </div>
+
+      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/40">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Habit Completion Activity Map</h3>
+          </div>
+        </div>
+      
+        <div className="rounded-xl border border-slate-100 bg-slate-50/30 p-4 dark:border-slate-800 dark:bg-slate-950/10">
+          <HabitHeatmapMetric />
+        </div>
       </div>
     </div>
   );

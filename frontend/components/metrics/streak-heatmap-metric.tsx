@@ -151,7 +151,7 @@ export function StreakHeatmapMetric() {
 
   return (
     <div className="flex w-full flex-col p-2">
-      {/* Fixed Top Bar: Year Selector */}
+      {/* Year Selector */}
       <div className="mb-2 flex w-full items-center justify-start px-2">
         <select
           aria-label="Select year"
@@ -167,9 +167,8 @@ export function StreakHeatmapMetric() {
         </select>
       </div>
 
-      {/* Main Split Row: Fixed Day Labels (Left) + Scrollable Months & Grid (Right) */}
       <div className="flex w-full items-start px-2 py-2 font-mono text-[10px] text-slate-400 select-none dark:text-slate-500">
-        {/* Fixed Left Column: Mon / Wed / Fri */}
+        {/* Left Column: Mon / Wed / Fri */}
         <div className="flex w-8 shrink-0 flex-col gap-[24px] pt-[39px] pr-2 text-right font-sans leading-none font-medium text-slate-400">
           <span>Mon</span>
           <span>Wed</span>

@@ -7,5 +7,8 @@
     - like if you forgot to tick off a habit you did on that given day
     - implemented it as a three day rolling window
 - create a metric for the completed habits today - DONE
-- create a habit heatmap similar to the streak one - WAITING
-    - may reuse the component or make the metric itself more generic?
+- improved the streak counter heatmap - DONE
+    - we can reuse this for the habit tracker heatmap
+- create a habit heatmap similar to the streak one - DONE
+    - may reuse the component or make the metric itself more generic? we can put keep this on the todo list for the future
+- create the new financial tracker module - WAITING
