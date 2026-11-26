@@ -68,7 +68,7 @@ function StreakCounterPage() {
         </div>
 
         <div className="rounded-xl border border-slate-100 bg-slate-50/30 p-4 dark:border-slate-800 dark:bg-slate-950/10">
-          <StreakHeatmapMetric resetHistory={resetHistory} />
+          <StreakHeatmapMetric />
         </div>
       </div>
     </div>

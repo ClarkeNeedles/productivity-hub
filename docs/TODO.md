@@ -12,3 +12,4 @@ These are mainly things that should be done in the future but are not functional
     - Create individual streak tracker section for each habit as part of the habit tracker module - WAITING
         - allows user to select a habit and see what their streak is
         - maybe introduce a metric on the card that shows the current longest streak?
+    - I have two heatmaps (1 for streak tracker, 1 for habit tracker), could consolodate this into a single component that each metric extends - WAITING
