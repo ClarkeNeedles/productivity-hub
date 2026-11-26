@@ -1,10 +1,11 @@
 - sort the habits by alphabetical order - DONE
 - push the completed habits to the bottom of the list - DONE
 - force the habits list to only show 10 at a time, but make it scrollable - DONE
-- this goes for many of the modules, we should be have an edit specific day button - WAITING
+- this goes for many of the modules, we should be have an edit specific day button - DONE
     - this would allow you to go back to a certain day and check off things you did that day
     - essentially updating that day in the database
     - like if you forgot to tick off a habit you did on that given day
+    - implemented it as a three day rolling window
+- create a metric for the completed habits today - DONE
 - create a habit heatmap similar to the streak one - WAITING
     - may reuse the component or make the metric itself more generic?
-- create a metric for the completed habits today - WAITING

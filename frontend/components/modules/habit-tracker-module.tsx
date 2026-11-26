@@ -7,6 +7,7 @@ import { HABIT_TRACKER_MODULE_ID } from "@/configs/modules-config";
 import { HabitListMetric } from "@/components/metrics/habit-list-metric";
 import { useHabitTrackerStore } from "@/providers/modules-store-provider";
 import { getLocalDateKey, isHabitDueOnDate, type Habit } from "@/stores/habit-tracker-store";
+import { HabitsCompletedTodayMetric } from "../metrics/habits-completed-metric";
 
 function HabitTrackerPage() {
   const habits = useHabitTrackerStore((state) => state.habits);
@@ -43,15 +44,7 @@ function HabitTrackerPage() {
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/40">
-            <span className="text-[0.68rem] font-bold tracking-[0.15em] text-slate-400 uppercase dark:text-slate-500">
-              Today
-            </span>
-            <p className="mt-1 text-3xl font-black text-slate-800 dark:text-white">
-              {completedToday}/{dueHabits.length}
-            </p>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">habits complete</p>
-          </div>
+          <HabitsCompletedTodayMetric />
         </aside>
       </div>
     </div>
