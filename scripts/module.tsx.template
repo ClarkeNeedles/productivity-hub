@@ -1,0 +1,30 @@
+"use client";
+
+import type { ModuleDefinition } from "@/types/module-definition";
+import { ${const_name}_MODULE_ID } from "@/configs/modules-config";
+
+function ${pascal_case_name}Page() {
+  return(
+    <div>
+    </div>
+  )
+}
+
+export function ${pascal_case_name}SettingsPage() {
+  return(
+    <div>
+    </div>
+  )
+}
+
+export const ${camel_case_name}Module = {
+  id: ${const_name}_MODULE_ID,
+  title: "$title_name",
+  card: {
+    showOptions: $show_options,
+    showTitle: $show_title,
+    maxMetrics: $max_metrics,
+  },
+  page: ${pascal_case_name}Page,
+  settingsPage: ${pascal_case_name}SettingsPage,
+} satisfies ModuleDefinition<typeof ${const_name}_MODULE_ID>;

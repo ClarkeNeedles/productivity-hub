@@ -11,7 +11,7 @@ import { HabitsCompletedTodayMetric } from "@/components/metrics/habits-complete
 
 export const AVAILABLE_METRICS = ["current-streak", "best-streak", "habits-completed"] as const;
 
-// Evaluates to "current-streak" | "best-streak".
+// Evaluates to "current-streak" | "best-streak" | etc.
 export type MetricId = (typeof AVAILABLE_METRICS)[number];
 
 export const AVAILABLE_MODULE_METRICS = {
@@ -25,8 +25,8 @@ export const AVAILABLE_MODULE_METRICS = {
   [TODO_LIST_MODULE_ID]: [],
 } satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;
 
-export const DEFAULT_MODULE_METRICS: Record<ModuleId, MetricId[]> = {
+export const DEFAULT_MODULE_METRICS = {
   [STREAK_COUNTER_MODULE_ID]: ["current-streak", "best-streak"],
   [HABIT_TRACKER_MODULE_ID]: ["habits-completed", ],
   [TODO_LIST_MODULE_ID]: [],
-};
+} satisfies Record<ModuleId, MetricId[]>;

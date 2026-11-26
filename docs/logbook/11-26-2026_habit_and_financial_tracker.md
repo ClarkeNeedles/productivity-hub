@@ -11,4 +11,10 @@
     - we can reuse this for the habit tracker heatmap
 - create a habit heatmap similar to the streak one - DONE
     - may reuse the component or make the metric itself more generic? we can put keep this on the todo list for the future
+- create a python script that enables a developer to easily create a new module and wire everything up so they can start developing right away - WAITING
+    - what are the steps to actually wiring up a module from end to end?
+    - we should have a script to create the template structure of a module
+    - we should have a script to create the template structure of a metric
+    - we should create documentation for creating modules which will also contain steps for creating metrics
+        - these will point to the python scripts which can auto create the skeleton for a module/metric
 - create the new financial tracker module - WAITING
