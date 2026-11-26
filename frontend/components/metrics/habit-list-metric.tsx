@@ -17,12 +17,19 @@ export function HabitListMetric() {
   const uncompleteHabitForDate = useHabitTrackerStore((state) => state.uncompleteHabitForDate);
 
   const today = getLocalDateKey();
-  const dueHabits = habits.filter((habit) => !habit.archivedAt && isHabitDueOnDate(habit, today));
   const completedHabitIds = new Set(
     completions
       .filter((completion) => completion.completedOn === today)
       .map((completion) => completion.habitId)
   );
+  const dueHabits = habits
+    .filter((habit) => !habit.archivedAt && isHabitDueOnDate(habit, today))
+    .sort((a, b) => { 
+      const aDone = completedHabitIds.has(a.id);
+      const bDone = completedHabitIds.has(b.id);
+      if (aDone !== bDone) return aDone ? 1 : -1;
+      return a.title.localeCompare(b.title);
+  });
   const completedToday = dueHabits.filter((habit) =>
     isCompletedToday(habit, completedHabitIds, today)
   ).length;
@@ -66,7 +73,7 @@ export function HabitListMetric() {
           No habits are scheduled for today.
         </p>
       ) : (
-        <div className="space-y-2">
+        <div className="max-h-[34rem] space-y-2 overflow-y-auto pr-1">
           {dueHabits.map((habit) => {
             const completed = isCompletedToday(habit, completedHabitIds, today);
 
