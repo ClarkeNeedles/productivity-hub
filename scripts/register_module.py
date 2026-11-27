@@ -27,145 +27,106 @@ ADD_MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "add-module-confi
 TEMPLATE = REPO_ROOT / "scripts" / "module.tsx.template"
 
 
-def _config_file_check(path: Path, const_name: str) -> str:
+def _update_config(
+    path: Path,
+    const_name: str,
+    replacements: list[tuple[str, str]],
+) -> None:
     try:
         config_content = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         print(f"Config file {path} is missing. Skipping.")
-        return ""
+        return
     
     if const_name in config_content:
         print(f"{const_name} already exists in {path}. Skipping.")
-        return ""
+        return
 
-    return config_content
+    try:
+        for anchor, replacement in replacements:
+            if anchor not in config_content:
+                raise ValueError(f"Could not find anchor {anchor!r} in {path}.")
+            config_content = config_content.replace(anchor, replacement, 1)
+
+        path.write_text(config_content, encoding="utf-8")
+        print(f"Successfully updated {path}\n")
+    except Exception as e:
+        print(f"Ran into exception: {e} while trying to update {path}. Skipping.")
 
 
 def _update_modules_config(const_name: str, kebab_name: str) -> None:
-    config_content = _config_file_check(path=MODULES_CONFIG_PATH, const_name=const_name)
-    if not config_content:
-        return
-
-    try:
-        # This writes the line: export const <const_name>_MODULE_ID = "<kebab-name>" as const;
-        target_anchor = "\nexport const MODULE_IDS = ["
-        if target_anchor not in config_content:
-            raise ValueError(f"Could not find MODULE_IDS declaration in {MODULES_CONFIG_PATH}.")
-        
-        config_content = config_content.replace(
-            target_anchor,
-            f"export const {const_name}_MODULE_ID = \"{kebab_name}\" as const;\n{target_anchor}",
-            1
-        )
-
-        # Insert new variable inside the MODULE_IDS array
-        target_anchor = "] as const;"
-        if target_anchor not in config_content:
-            raise ValueError(f"Could not find MODULE_IDS array declaration in {MODULES_CONFIG_PATH}.")
-
-        config_content = config_content.replace(
-            target_anchor,
-            f"  {const_name}_MODULE_ID,\n{target_anchor}",
-            1
-        )
-
-        # Save changes back to the config file
-        MODULES_CONFIG_PATH.write_text(config_content, encoding="utf-8")
-        print(f"Successfully updated {MODULES_CONFIG_PATH}\n")
-    except Exception as e:
-        print(f"Ran into exception: {e} while trying to update {MODULES_CONFIG_PATH}. Skipping.")
+    _update_config(
+        path=MODULES_CONFIG_PATH,
+        const_name=const_name,
+        replacements=[
+            (
+                "\nexport const MODULE_IDS = [",
+                (
+                    f"export const {const_name}_MODULE_ID = \"{kebab_name}\" as const;\n"
+                    "\nexport const MODULE_IDS = ["
+                ),
+            ),
+            (
+                "] as const;",
+                f"  {const_name}_MODULE_ID,\n] as const;",
+            ),
+        ],
+    )
 
 
 def _update_metrics_config(const_name: str) -> None:
-    config_content = _config_file_check(path=METRICS_CONFIG_PATH, const_name=const_name)
-    if not config_content:
-        return
-
-    try:
-        # This imports the module id from modules-config.ts
-        target_anchor = "  type ModuleId,"
-        if target_anchor not in config_content:
-            raise ValueError(f"Could not find module-config import in {MODULES_CONFIG_PATH}.")
-        
-        config_content = config_content.replace(
-            target_anchor,
-            f"  {const_name}_MODULE_ID,\n{target_anchor}",
-            1
-        )
-
-        # Insert new entry in AVAILABLE_MODULE_METRICS as empty to start
-        target_anchor = "} satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;"
-        if target_anchor not in config_content:
-            raise ValueError(f"Could not find AVAILABLE_MODULE_METRICS declaration in {MODULES_CONFIG_PATH}.")
-
-        config_content = config_content.replace(
-            target_anchor,
-            f"  [{const_name}_MODULE_ID]: [],\n{target_anchor}",
-            1
-        )
-
-        # Insert new entry in DEFAULT_MODULE_METRICS as empty to start
-        target_anchor = "} satisfies Record<ModuleId, MetricId[]>;"
-        if target_anchor not in config_content:
-            raise ValueError(f"Could not find DEFAULT_MODULE_METRICS declaration in {MODULES_CONFIG_PATH}.")
-
-        config_content = config_content.replace(
-            target_anchor,
-            f"  [{const_name}_MODULE_ID]: [],\n{target_anchor}",
-            1
-        )
-
-        # Save changes back to the config file
-        METRICS_CONFIG_PATH.write_text(config_content, encoding="utf-8")
-        print(f"Successfully updated {METRICS_CONFIG_PATH}\n")
-    except Exception as e:
-        print(f"Ran into exception: {e} while trying to update {METRICS_CONFIG_PATH}. Skipping.")
+    _update_config(
+        path=METRICS_CONFIG_PATH,
+        const_name=const_name,
+        replacements=[
+            (
+                "  type ModuleId,",
+                f"  {const_name}_MODULE_ID,\n  type ModuleId,",
+            ),
+            (
+                "} satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;",
+                (
+                    f"  [{const_name}_MODULE_ID]: [],\n"
+                    "} satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;"
+                ),
+            ),
+            (
+                "} satisfies Record<ModuleId, MetricId[]>;",
+                (
+                    f"  [{const_name}_MODULE_ID]: [],\n"
+                    "} satisfies Record<ModuleId, MetricId[]>;"
+                ),
+            ),
+        ],
+    )
 
 
 def _update_add_module_config(const_name: str, camel_case_name: str, kebab_name: str) -> None:
-    config_content = _config_file_check(path=ADD_MODULES_CONFIG_PATH, const_name=const_name)
-    if not config_content:
-        return
-
-    try:
-        # This writes the import line for the module
-        target_anchor = "import type { ModuleDefinition } from \"@/types/module-definition\";"
-        if target_anchor not in config_content:
-            raise ValueError(f"Could not find ModuleDefinition import in {ADD_MODULES_CONFIG_PATH}.")
-
-        config_content = config_content.replace(
-            target_anchor,
-            f"import { {camel_case_name} } from \"@/components/modules/{kebab_name}\";\n{target_anchor}",
-            1
-        )
-
-        # This imports the module id from modules-config.ts
-        target_anchor = "  type ModuleId,"
-        if target_anchor not in config_content:
-            raise ValueError(f"Could not find module-config import in {ADD_MODULES_CONFIG_PATH}.")
-        
-        config_content = config_content.replace(
-            target_anchor,
-            f"  {const_name}_MODULE_ID,\n{target_anchor}",
-            1
-        )
-        
-        # Insert new variable inside the MODULE_IDS array
-        target_anchor = "} satisfies Record<ModuleId, ModuleDefinition>;"
-        if target_anchor not in config_content:
-            raise ValueError(f"Could not find MODULE_LIST array declaration in {ADD_MODULES_CONFIG_PATH}.")
-
-        config_content = config_content.replace(
-            target_anchor,
-            f"  [{const_name}_MODULE_ID]: {camel_case_name},\n{target_anchor}",
-            1
-        )
-
-        # Save changes back to the config file
-        ADD_MODULES_CONFIG_PATH.write_text(config_content, encoding="utf-8")
-        print(f"Successfully updated {ADD_MODULES_CONFIG_PATH}\n")
-    except Exception as e:
-        print(f"Ran into exception: {e} while trying to update {ADD_MODULES_CONFIG_PATH}. Skipping.")
+    _update_config(
+        path=ADD_MODULES_CONFIG_PATH,
+        const_name=const_name,
+        replacements=[
+            (
+                "import type { ModuleDefinition } from \"@/types/module-definition\";",
+                (
+                    f"import {{ {camel_case_name}Module }} from "
+                    f"\"@/components/modules/{kebab_name}-module\";\n"
+                    "import type { ModuleDefinition } from \"@/types/module-definition\";"
+                ),
+            ),
+            (
+                "  type ModuleId,",
+                f"  {const_name}_MODULE_ID,\n  type ModuleId,",
+            ),
+            (
+                "} satisfies Record<ModuleId, ModuleDefinition>;",
+                (
+                    f"  [{const_name}_MODULE_ID]: {camel_case_name}Module,\n"
+                    "} satisfies Record<ModuleId, ModuleDefinition>;"
+                ),
+            ),
+        ],
+    )
 
 
 def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name: str, 

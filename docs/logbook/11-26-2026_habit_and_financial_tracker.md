@@ -18,10 +18,16 @@
 - create a habit heatmap similar to the streak one - DONE
     - may reuse the component or make the metric itself more generic? we can put keep this on the todo list for the future
 - updated to v0.9.0
-- create a python script that enables a developer to easily create a new module and wire everything up so they can start developing right away - WAITING
+- create a python script that enables a developer to easily create a new module and wire everything up so they can start developing right away - IN PROGRESS
     - what are the steps to actually wiring up a module from end to end?
     - we should have a script to create the template structure of a module
     - we should have a script to create the template structure of a metric
-    - we should create documentation for creating modules which will also contain steps for creating metrics
+    - we should create documentation for creating modules which will also contain steps for creating metrics - DONE
         - these will point to the python scripts which can auto create the skeleton for a module/metric
+    - implemented a first version that sets up the the config file and module file - DONE
+    - ask the user if they want to register the module as a stateful module - IN PROGRESS
+        - this would create the store file and put it in the modules-store-provider
+    - could also ask the user if they want to register a metric as well, it could be a single script
+    - run a pre check that the files exist and that the markers exist before starting
+- updated to v0.10.0
 - create the new financial tracker module - WAITING

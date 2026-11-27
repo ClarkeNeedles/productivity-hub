@@ -3,7 +3,11 @@
 import { useMemo } from "react";
 import { ModuleCardFrame } from "@/components/module-shell/module-card-frame";
 import { MODULE_LIST } from "@/configs/add-module-config";
-import { DEFAULT_MODULE_METRICS, AVAILABLE_MODULE_METRICS} from "@/configs/metrics-config";
+import {
+  DEFAULT_MODULE_METRICS,
+  AVAILABLE_MODULE_METRICS,
+  MetricId,
+} from "@/configs/metrics-config";
 import { ModuleId } from "@/configs/modules-config";
 
 type ModuleCardPreviewProps = {
@@ -11,16 +15,14 @@ type ModuleCardPreviewProps = {
   onSelect: () => void;
 };
 
-export default function ModuleCardPreview({
-  moduleId,
-  onSelect,
-}: ModuleCardPreviewProps) {
-  const defaultMetricIds = DEFAULT_MODULE_METRICS[moduleId];
+export default function ModuleCardPreview({ moduleId, onSelect }: ModuleCardPreviewProps) {
+  const defaultMetricIds: readonly MetricId[] = DEFAULT_MODULE_METRICS[moduleId];
   const defaultMetrics = useMemo(() => {
-    return (AVAILABLE_MODULE_METRICS[moduleId])
-      .filter((metric) => defaultMetricIds.includes(metric.id));
+    return AVAILABLE_MODULE_METRICS[moduleId].filter((metric) =>
+      defaultMetricIds.includes(metric.id)
+    );
   }, [defaultMetricIds, moduleId]);
-  
+
   return (
     <div className="space-y-3">
       <ModuleCardFrame
