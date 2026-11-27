@@ -11,8 +11,10 @@
         - this is essentially creating the skeleton and wires everything up for the module which makes it quicker to start coding
     - The steps for setting up a module before development: 
         1. register the module id in configs/module-configs.ts
-        2. create the module file in components/modules/
-        3. Start writing the code for ModulePage and ModuleSettingsPage in components/modules/<name>-module.tsx
+        2. register the module id in frontend/configs/metrics-config.ts
+        3. register the module id in frontend/configs/add-module-config.ts
+        4. create the module file in components/modules/
+        5. Start writing the code for ModulePage and ModuleSettingsPage in components/modules/<name>-module.tsx
     - Step 3 is done by the user after setup is complete
 
 - Creating a metric

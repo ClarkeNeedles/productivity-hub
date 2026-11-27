@@ -18,15 +18,14 @@ from string import Template
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-MODULES_PATH = REPO_ROOT / "frontend" / "components" / "metrics"
-MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "metrics-config.ts"
+METRICS_PATH = REPO_ROOT / "frontend" / "components" / "metrics"
+METRICS_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "metrics-config.ts"
 TEMPLATE = REPO_ROOT / "scripts" / "metric.tsx.template"
 
 
-def update_modules_config(const_name: str, kebab_name: str) -> None:
-    # Update the modules-config.ts first
+def update_metrics_config(const_name: str, kebab_name: str) -> None:
     try:
-        config_content = MODULES_CONFIG_PATH.read_text(encoding="utf-8")
+        config_content = METRICS_CONFIG_PATH.read_text(encoding="utf-8")
     except FileNotFoundError:
         print("Config file is missing. Skipping.")
         return
