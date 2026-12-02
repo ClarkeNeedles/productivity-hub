@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useHabitTrackerStore } from "@/providers/modules-store-provider";
+import { useHabitTrackerStore } from "@/providers/module-stores-provider";
 import { getLocalDateKey, isHabitDueOnDate } from "@/stores/habit-tracker-store";
 
 function formatDateKey(date: Date) {

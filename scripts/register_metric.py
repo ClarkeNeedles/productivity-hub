@@ -1,16 +1,18 @@
 """
-This is a script for creating the skeleton for a new metric
+This is a script for creating the skeleton for a new module
 for the frontend.
 
 This script relies heavily on the current structure of the
-metrics-config.ts and thus may break if that file changes.
+modules-config.ts and thus may break if that file changes.
 
-This script also generates the metric based on a template
-located in scripts/metric.tsx.template.
+This script also generates the module based on a template
+located in scripts/module.tsx.template.
 
-The steps required for registering a new metric are:
-    1. register the metric id in configs/metrics-config.ts
-    2. Create the metric file in components/metrics/
+The steps required for registering a new module are:
+    1. register the module id in frontend/configs/modules-config.ts
+    2. register the module id in frontend/configs/metrics-config.ts
+    3. register the module id in frontend/configs/add-module-config.ts
+    4. create the module file in frontend/components/modules/
 """
 
 from pathlib import Path
@@ -18,53 +20,116 @@ from string import Template
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-METRICS_PATH = REPO_ROOT / "frontend" / "components" / "metrics"
+MODULES_PATH = REPO_ROOT / "frontend" / "components" / "modules"
+MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "modules-config.ts"
 METRICS_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "metrics-config.ts"
-TEMPLATE = REPO_ROOT / "scripts" / "metric.tsx.template"
+ADD_MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "add-module-config.ts"
+TEMPLATE = REPO_ROOT / "scripts" / "module.tsx.template"
 
 
-def update_metrics_config(const_name: str, kebab_name: str) -> None:
+def _update_config(
+    path: Path,
+    const_name: str,
+    replacements: list[tuple[str, str]],
+) -> None:
     try:
-        config_content = METRICS_CONFIG_PATH.read_text(encoding="utf-8")
+        config_content = path.read_text(encoding="utf-8")
     except FileNotFoundError:
-        print("Config file is missing. Skipping.")
+        print(f"Config file {path} is missing. Skipping.")
         return
     
     if const_name in config_content:
-        print(f"{const_name} already exists. Skipping.")
+        print(f"{const_name} already exists in {path}. Skipping.")
         return
 
     try:
-        # This writes the line: export const <const_name>_MODULE_ID = "<kebab-name>" as const;
-        target_anchor = "\nexport const MODULE_IDS = ["
-        if target_anchor not in config_content:
-            raise ValueError("Could not find MODULE_IDS declaration in file.")
-        
-        config_content = config_content.replace(
-            target_anchor,
-            f"export const {const_name}_MODULE_ID = \"{kebab_name}\" as const;\n{target_anchor}",
-            1
-        )
+        for anchor, replacement in replacements:
+            if anchor not in config_content:
+                raise ValueError(f"Could not find anchor {anchor!r} in {path}.")
+            config_content = config_content.replace(anchor, replacement, 1)
 
-        # Insert new variable inside the MODULE_IDS array
-        array_end = "] as const;"
-        if array_end not in config_content:
-            raise ValueError("Could not find MODULE_IDS array declaration in file.")
-
-        config_content = config_content.replace(
-            array_end,
-            f"  {const_name}_MODULE_ID,\n{array_end}",
-            1
-        )
-
-        # Save changes back to the config file
-        MODULES_CONFIG_PATH.write_text(config_content, encoding="utf-8")
-        print("Successfully updated frontend/configs/module-configs.ts\n")
+        path.write_text(config_content, encoding="utf-8")
+        print(f"Successfully updated {path}\n")
     except Exception as e:
-        print(f"Ran into exception: {e} while trying to update config file. Skipping.")
+        print(f"Ran into exception: {e} while trying to update {path}. Skipping.")
 
 
-def create_module_file(const_name: str, pascal_case_name: str, camel_case_name: str, 
+def _update_modules_config(const_name: str, kebab_name: str) -> None:
+    _update_config(
+        path=MODULES_CONFIG_PATH,
+        const_name=const_name,
+        replacements=[
+            (
+                "\nexport const MODULE_IDS = [",
+                (
+                    f"export const {const_name}_MODULE_ID = \"{kebab_name}\" as const;\n"
+                    "\nexport const MODULE_IDS = ["
+                ),
+            ),
+            (
+                "] as const;",
+                f"  {const_name}_MODULE_ID,\n] as const;",
+            ),
+        ],
+    )
+
+
+def _update_metrics_config(const_name: str) -> None:
+    _update_config(
+        path=METRICS_CONFIG_PATH,
+        const_name=const_name,
+        replacements=[
+            (
+                "  type ModuleId,",
+                f"  {const_name}_MODULE_ID,\n  type ModuleId,",
+            ),
+            (
+                "} satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;",
+                (
+                    f"  [{const_name}_MODULE_ID]: [],\n"
+                    "} satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;"
+                ),
+            ),
+            (
+                "} satisfies Record<ModuleId, MetricId[]>;",
+                (
+                    f"  [{const_name}_MODULE_ID]: [],\n"
+                    "} satisfies Record<ModuleId, MetricId[]>;"
+                ),
+            ),
+        ],
+    )
+
+
+def _update_add_module_config(const_name: str, camel_case_name: str, kebab_name: str) -> None:
+    _update_config(
+        path=ADD_MODULES_CONFIG_PATH,
+        const_name=const_name,
+        replacements=[
+            (
+                "import type { ModuleDefinition } from \"@/types/module-definition\";",
+                (
+                    f"import {{ {camel_case_name}Module }} from "
+                    f"\"@/components/modules/{kebab_name}-module\";\n"
+                    "import type { ModuleDefinition } from \"@/types/module-definition\";"
+                ),
+            ),
+            (
+                "  type ModuleId,",
+                f"  {const_name}_MODULE_ID,\n  type ModuleId,",
+            ),
+            (
+                "} satisfies Record<ModuleId, ModuleDefinition>;",
+                (
+                    f"  [{const_name}_MODULE_ID]: {camel_case_name}Module,\n"
+                    "} satisfies Record<ModuleId, ModuleDefinition>;"
+                ),
+            ),
+        ],
+    )
+
+
+def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name: str, 
                        title_name: str, file_name: str) -> None:
     # Create the template text
     try:
@@ -123,8 +188,11 @@ def main():
     camel_case_name = pascal_case_name[0].lower() + pascal_case_name[1:] # "financialTracker"
     title_name = " ".join(word.capitalize() for word in module_name) # "Financial Tracker"
 
-    update_modules_config(const_name=const_name, kebab_name=kebab_name)
-    create_module_file(const_name=const_name, pascal_case_name=pascal_case_name, 
+    _update_modules_config(const_name=const_name, kebab_name=kebab_name)
+    _update_metrics_config(const_name=const_name)
+    _update_add_module_config(const_name=const_name, camel_case_name=camel_case_name, 
+        kebab_name=kebab_name)
+    _create_module_file(const_name=const_name, pascal_case_name=pascal_case_name, 
         camel_case_name=camel_case_name, title_name=title_name, file_name=file_name)
     
 

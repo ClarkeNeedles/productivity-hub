@@ -1,0 +1,120 @@
+import { createStore } from "zustand";
+import { createClient } from "@/utils/supabase/client";
+
+export interface ${pascal_case_name}Item {
+  id: string;
+  user_id: string;
+  // TODO: Add ${title_name} fields
+  created_at?: string;
+}
+
+export interface ${pascal_case_name}StateProps {
+  userId: string | null;
+  items: ${pascal_case_name}Item[];
+  // TODO: Add other state props here
+  error: string | null;
+}
+
+export interface ${pascal_case_name}Actions {
+  fetch${pascal_case_name}Items: () => Promise<void>;
+  add${pascal_case_name}Item: (item: Omit<${pascal_case_name}Item, "id" | "user_id" | "created_at">) => Promise<void>;
+  remove${pascal_case_name}Item: (id: string) => Promise<void>;
+}
+
+export type ${pascal_case_name}Store = ${pascal_case_name}StateProps & ${pascal_case_name}Actions;
+
+const supabase = createClient();
+
+// Create a function that constructs the store instance on-demand
+export const create${pascal_case_name}Store = (initProps: Partial<${pascal_case_name}StateProps> = {}) => {
+  return createStore<${pascal_case_name}Store>((set, get) => ({
+    userId: null,
+    items: [],
+    error: null,
+    ...initProps, // Allows passing initial hydration data from Server Components
+
+    fetch${pascal_case_name}Items: async () => {
+      const { userId } = get();
+      if (!userId) return;
+
+      set({ error: null });
+
+      const { data, error } = await supabase
+        .from("user_module_data")
+        .select("*")
+        .eq("user_id", userId);
+
+      if (error) {
+        set({ error: error.message });
+        return;
+      }
+
+      set({ items: data ?? [] });
+    },
+
+    add${pascal_case_name}Item: async (newItem) => {
+      const { userId, items } = get();
+      if (!userId) return;
+
+      const tempId = crypto.randomUUID();
+      const optimisticItem: ${pascal_case_name}Item = {
+        ...newItem,
+        id: tempId,
+        user_id: userId,
+      };
+
+      // Optimistically update local state
+      set({ items: [...items, optimisticItem], error: null });
+
+      const { data, error } = await supabase
+        .from("user_module_data")
+        .insert({
+          ...newItem,
+          user_id: userId,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error("Failed to add ${title_name} item:", error.message);
+        set({
+          items, // Rollback on failure
+          error: "Failed to save ${title_name} item.",
+        });
+        return;
+      }
+
+      // Replace optimistic item with real database row
+      if (data) {
+        set((state) => ({
+          items: state.items.map((item) => (item.id === tempId ? data : item)),
+        }));
+      }
+    },
+
+    remove${pascal_case_name}Item: async (id) => {
+      const { userId, items } = get();
+      if (!userId) return;
+
+      // Optimistically remove item locally
+      set({
+        items: items.filter((item) => item.id !== id),
+        error: null,
+      });
+
+      const { error } = await supabase
+        .from("user_module_data")
+        .delete()
+        .eq("user_id", userId)
+        .eq("id", id);
+
+      if (error) {
+        console.error("Failed to remove ${title_name} item:", error.message);
+        set({
+          items, // Rollback on failure
+          error: "Failed to delete ${title_name} item.",
+        });
+      }
+    },
+  }));
+};

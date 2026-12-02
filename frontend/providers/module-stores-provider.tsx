@@ -8,24 +8,26 @@ import { createStreakStore, type StreakStore } from "@/stores/streak-counter-sto
 import { createModulesStore, type ModulesStore } from "@/stores/modules-store";
 import { createMetricsStore, type MetricsStore } from "@/stores/metrics-store";
 import { createHabitTrackerStore, type HabitTrackerStore } from "@/stores/habit-tracker-store";
+import { createFinancialTrackerStore, type FinancialTrackerStore } from "@/stores/financial-tracker-store";
 
-interface ModulesStores {
+interface ModuleStores {
   streakStore: ReturnType<typeof createStreakStore>;
   modulesStore: ReturnType<typeof createModulesStore>;
   metricsStore: ReturnType<typeof createMetricsStore>;
   habitTrackerStore: ReturnType<typeof createHabitTrackerStore>;
-}
+  financialTrackerStore: ReturnType<typeof createFinancialTrackerStore>;
+} // ModuleStores
 
-const ModulesStoreContext = createContext<ModulesStores | undefined>(undefined);
+const ModuleStoresContext = createContext<ModuleStores | undefined>(undefined);
 
-export const ModulesStoreProvider = ({
+export const ModuleStoresProvider = ({
   children,
   userId,
 }: {
   children: ReactNode;
   userId: string;
 }) => {
-  const storesRef = useRef<ModulesStores>(null);
+  const storesRef = useRef<ModuleStores>(null);
 
   if (!storesRef.current) {
     // Instantiate all module stores simultaneously on mount
@@ -34,7 +36,8 @@ export const ModulesStoreProvider = ({
       modulesStore: createModulesStore({ userId }),
       metricsStore: createMetricsStore(),
       habitTrackerStore: createHabitTrackerStore({ userId }),
-    };
+      financialTrackerStore: createFinancialTrackerStore({ userId }),
+    }; // Instantiate
   }
 
   // Automate hydration for all modules right here on startup
@@ -43,41 +46,51 @@ export const ModulesStoreProvider = ({
       storesRef.current.streakStore.getState().fetchStreak();
       storesRef.current.modulesStore.getState().fetchActiveModuleIds();
       storesRef.current.habitTrackerStore.getState().fetchHabits();
-    }
+      storesRef.current.financialTrackerStore.getState().fetchFinancialTrackerItems();
+    } // Hydrate
   }, [userId]);
 
   return (
-    <ModulesStoreContext.Provider value={storesRef.current}>
+    <ModuleStoresContext.Provider value={storesRef.current}>
       {children}
-    </ModulesStoreContext.Provider>
+    </ModuleStoresContext.Provider>
   );
 };
 
 // Create scoped hooks so components can tap into exactly what they need
 export const useStreakCounterStore = <T,>(selector: (store: StreakStore) => T): T => {
-  const context = useContext(ModulesStoreContext);
-  if (!context) throw new Error("useModulesStreak must be used within ModulesStoreProvider");
+  const context = useContext(ModuleStoresContext);
+  if (!context) throw new Error("useModulesStreak must be used within ModuleStoresProvider");
 
   return useStore(context.streakStore, selector);
 };
 
 export const useModulesStore = <T,>(selector: (store: ModulesStore) => T): T => {
-  const context = useContext(ModulesStoreContext);
-  if (!context) throw new Error("useModulesStreak must be used within ModulesStoreProvider");
+  const context = useContext(ModuleStoresContext);
+  if (!context) throw new Error("useModulesStreak must be used within ModuleStoresProvider");
 
   return useStore(context.modulesStore, selector);
 };
 
 export const useMetricsStore = <T,>(selector: (store: MetricsStore) => T): T => {
-  const context = useContext(ModulesStoreContext);
-  if (!context) throw new Error("useModulesStreak must be used within ModulesStoreProvider");
+  const context = useContext(ModuleStoresContext);
+  if (!context) throw new Error("useModulesStreak must be used within ModuleStoresProvider");
 
   return useStore(context.metricsStore, selector);
 };
 
 export const useHabitTrackerStore = <T,>(selector: (store: HabitTrackerStore) => T): T => {
-  const context = useContext(ModulesStoreContext);
-  if (!context) throw new Error("useHabitTrackerStore must be used within ModulesStoreProvider");
+  const context = useContext(ModuleStoresContext);
+  if (!context) throw new Error("useHabitTrackerStore must be used within ModuleStoresProvider");
 
   return useStore(context.habitTrackerStore, selector);
 };
+
+export const useFinancialTrackerStore = <T,>(selector: (store: FinancialTrackerStore) => T): T => {
+  const context = useContext(ModuleStoresContext);
+  if (!context) throw new Error("useFinancialTrackerStore must be used within ModuleStoresProvider");
+
+  return useStore(context.financialTrackerStore, selector);
+};
+
+// End of file

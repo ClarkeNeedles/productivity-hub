@@ -1,5 +1,5 @@
 ![Status: In Progress](https://img.shields.io/badge/status-in%20progress-blue)
-![Version: 0.8.1](https://img.shields.io/badge/version-0.8.1-green)
+![Version: 0.10.1](https://img.shields.io/badge/version-0.8.1-green)
 
 # Amelify
 
@@ -59,7 +59,7 @@ and additional infrastructure are not implemented in this checkout.
 ```mermaid
 flowchart TD
     Routes[Next.js App Router]
-    Provider[ModulesStoreProvider]
+    Provider[ModuleStoresProvider]
     Stores[Zustand domain stores]
     Registry[Immutable module registry]
     Components[Module and metric components]
@@ -95,7 +95,7 @@ without being included in the persisted module registry.
 ### Zustand Stores
 
 Stores are created with Zustand `createStore()` and scoped through
-`ModulesStoreProvider`:
+`ModuleStoresProvider`:
 
 - `modules-store.ts` manages active module IDs, focus state, database hydration,
   and module placement changes.

@@ -6,7 +6,7 @@ import { AddModuleMetric } from "@/components/metrics/add-module-metric";
 import { addModuleModule } from "@/components/modules/add-module-module";
 import { ADD_MODULE_ID } from "@/configs/modules-config";
 import { useRouter } from "next/navigation";
-import { useModulesStore } from "@/providers/modules-store-provider";
+import { useModulesStore } from "@/providers/module-stores-provider";
 
 export default function ModulesPage() {
   const router = useRouter();

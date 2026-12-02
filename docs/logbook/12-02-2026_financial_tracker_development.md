@@ -1,0 +1,5 @@
+- updated to v0.10.0
+- ask the user if they want to register the module as a stateful module - DONE
+- updated to v0.10.1
+- create the script for registering a metric - WAITING
+- create the new financial tracker module - WAITING

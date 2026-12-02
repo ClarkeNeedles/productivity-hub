@@ -21,10 +21,13 @@ from string import Template
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MODULES_PATH = REPO_ROOT / "frontend" / "components" / "modules"
+STORES_PATH = REPO_ROOT / "frontend" / "stores"
 MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "modules-config.ts"
 METRICS_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "metrics-config.ts"
 ADD_MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "add-module-config.ts"
-TEMPLATE = REPO_ROOT / "scripts" / "module.tsx.template"
+STORE_PROVIDER_CONFIG_PATH = REPO_ROOT / "frontend" / "providers" / "module-stores-provider.tsx"
+MODULE_TEMPLATE = REPO_ROOT / "scripts" / "module.tsx.template"
+STORE_TEMPLATE = REPO_ROOT / "scripts" / "store.tsx.template"
 
 
 def _update_config(
@@ -129,13 +132,53 @@ def _update_add_module_config(const_name: str, camel_case_name: str, kebab_name:
     )
 
 
+def _update_store_provider(pascal_case_name: str, kebab_name: str, camel_case_name: str) -> None:
+    _update_config(
+        path=STORE_PROVIDER_CONFIG_PATH,
+        const_name=pascal_case_name,
+        replacements=[
+            (
+                "\ninterface ModuleStores {",
+                f"import {{ create{pascal_case_name}Store, type {pascal_case_name}Store }} "
+                f"from \"@/stores/{kebab_name}-store\";\n\ninterface ModuleStores {{"
+            ),
+            (
+                "} // ModuleStores",
+                f"  {camel_case_name}Store: ReturnType<typeof create{pascal_case_name}Store>;\n}} // ModuleStores"
+            ),
+            (
+                "    }; // Instantiate",
+                (
+                    f"      {camel_case_name}Store: create{pascal_case_name}Store({{ userId }}),\n    }}; // Instantiate"
+                ),
+            ),
+            (
+                "    } // Hydrate",
+                (
+                    f"      storesRef.current.{camel_case_name}Store.getState().fetch{pascal_case_name}Items();\n    }} // Hydrate"
+                ),
+            ),
+            (
+                "\n// End of file",
+                (
+                    f"\nexport const use{pascal_case_name}Store = <T,>(selector: (store: {pascal_case_name}Store) => T): T => {{\n"
+                    f"  const context = useContext(ModuleStoresContext);\n"
+                    f"  if (!context) throw new Error(\"use{pascal_case_name}Store must be used within ModuleStoresProvider\");\n\n"
+                    f"  return useStore(context.{camel_case_name}Store, selector);\n"
+                    f"}};\n\n// End of file"
+                ),
+            ),
+        ],
+    )
+
+
 def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name: str, 
-                       title_name: str, file_name: str) -> None:
+                       title_name: str, moudule_file_name: str) -> None:
     # Create the template text
     try:
-        template_text = TEMPLATE.read_text(encoding="utf-8")
+        template_text = MODULE_TEMPLATE.read_text(encoding="utf-8")
     except FileNotFoundError:
-        print("Template file is missing. Skipping.")
+        print("Module template file is missing. Skipping.")
         return
     
     template = Template(template_text)
@@ -169,11 +212,37 @@ def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name:
     # Write the new file with the filled out template
     try:
         result = template.substitute(values)
-        (MODULES_PATH / file_name).write_text(result, encoding="utf-8")
+        (MODULES_PATH / moudule_file_name).write_text(result, encoding="utf-8")
 
-        print(f"Successfully created {MODULES_PATH / file_name}\n")
+        print(f"Successfully created {MODULES_PATH / moudule_file_name}\n")
     except Exception as e:
         print(f"Ran into exception: {e} while trying to create module file. Skipping.")
+
+
+def _create_store_file(pascal_case_name: str, title_name: str, store_file_name: str) -> None:
+    # Create the template text
+    try:
+        template_text = STORE_TEMPLATE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        print("Store template file is missing. Skipping.")
+        return
+    
+    template = Template(template_text)
+
+    # Fill out the template values
+    values = {
+        "pascal_case_name": pascal_case_name,
+        "title_name": title_name,
+    }
+
+    # Write the new file with the filled out template
+    try:
+        result = template.substitute(values)
+        (STORES_PATH / store_file_name).write_text(result, encoding="utf-8")
+
+        print(f"Successfully created {STORES_PATH / store_file_name}\n")
+    except Exception as e:
+        print(f"Ran into exception: {e} while trying to create store file. Skipping.")
 
 
 def main():
@@ -182,7 +251,8 @@ def main():
 
     # Generate naming formats from module_name (e.g. Financial Tracker)
     kebab_name = "-".join(module_name) # "financial-tracker"
-    file_name = kebab_name + "-module.tsx" # "financial-tracker-module.tsx"
+    moudule_file_name = kebab_name + "-module.tsx" # "financial-tracker-module.tsx"
+    store_file_name = kebab_name + "-store.ts" # "financial-tracker-store.ts"
     const_name = "_".join(word.upper() for word in module_name) # "FINANCIAL_TRACKER"
     pascal_case_name = "".join(word.capitalize() for word in module_name) # "FinancialTracker"
     camel_case_name = pascal_case_name[0].lower() + pascal_case_name[1:] # "financialTracker"
@@ -193,8 +263,12 @@ def main():
     _update_add_module_config(const_name=const_name, camel_case_name=camel_case_name, 
         kebab_name=kebab_name)
     _create_module_file(const_name=const_name, pascal_case_name=pascal_case_name, 
-        camel_case_name=camel_case_name, title_name=title_name, file_name=file_name)
-    
+        camel_case_name=camel_case_name, title_name=title_name, moudule_file_name=moudule_file_name)
+
+    stateful = input("Register the module as a stateful module? (Will it store user data in database?) (y/N): ").strip().lower()
+    if stateful:
+        _create_store_file(pascal_case_name=pascal_case_name, title_name=title_name, store_file_name=store_file_name)
+        _update_store_provider(pascal_case_name=pascal_case_name, kebab_name=kebab_name, camel_case_name=camel_case_name)
 
 if __name__ == "__main__":
     SystemExit(main())

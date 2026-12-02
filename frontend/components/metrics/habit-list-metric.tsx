@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, Settings2 } from "lucide-react";
 import { getLocalDateKey, isHabitDueOnDate, type Habit } from "@/stores/habit-tracker-store";
-import { useHabitTrackerStore } from "@/providers/modules-store-provider";
+import { useHabitTrackerStore } from "@/providers/module-stores-provider";
 
 function isCompletedOnDate(habit: Habit, completedHabitIds: ReadonlySet<string>, dateKey: string) {
   return isHabitDueOnDate(habit, dateKey) && completedHabitIds.has(habit.id);

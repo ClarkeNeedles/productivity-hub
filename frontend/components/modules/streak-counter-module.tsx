@@ -1,5 +1,5 @@
 import type { ModuleDefinition } from "@/types/module-definition";
-import { useStreakCounterStore } from "@/providers/modules-store-provider";
+import { useStreakCounterStore } from "@/providers/module-stores-provider";
 import { CurrentStreakMetric } from "@/components/metrics/current-streak-metric";
 import { BestStreakMetric } from "@/components/metrics/best-streak-metric";
 import { StreakHeatmapMetric } from "@/components/metrics/streak-heatmap-metric";

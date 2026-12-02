@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useStreakCounterStore } from "@/providers/modules-store-provider";
+import { useStreakCounterStore } from "@/providers/module-stores-provider";
 
 export function BestStreakMetric() {
   const bestStreak = useStreakCounterStore((state) => state.bestStreak);

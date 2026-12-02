@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useStreakCounterStore } from "@/providers/modules-store-provider";
+import { useStreakCounterStore } from "@/providers/module-stores-provider";
 
 function formatDateKey(date: Date) {
   const year = date.getFullYear();

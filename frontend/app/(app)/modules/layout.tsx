@@ -1,4 +1,4 @@
-import { ModulesStoreProvider } from '@/providers/modules-store-provider'
+import { ModuleStoresProvider } from '@/providers/module-stores-provider'
 import { createClient } from '@/utils/supabase/server'
 import { redirect } from 'next/navigation'
 
@@ -13,10 +13,10 @@ export default async function ModulesLayout({ children }: { children: React.Reac
   }
 
   return (
-    <ModulesStoreProvider userId={user.id}>
+    <ModuleStoresProvider userId={user.id}>
       <div className="modules-route-container">
         {children}
       </div>
-    </ModulesStoreProvider>
+    </ModuleStoresProvider>
   )
 }

@@ -2,7 +2,7 @@ import type { ModuleDefinition } from "@/types/module-definition";
 import ModuleCardPreview from "@/components/module-shell/module-card-preview";
 import { MODULE_IDS } from "@/configs/modules-config";
 import { useRouter } from "next/navigation";
-import { useModulesStore } from "@/providers/modules-store-provider";
+import { useModulesStore } from "@/providers/module-stores-provider";
 import { useShallow } from "zustand/react/shallow";
 import { ADD_MODULE_ID } from "@/configs/modules-config";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useHabitTrackerStore } from "@/providers/modules-store-provider";
+import { useHabitTrackerStore } from "@/providers/module-stores-provider";
 import { getLocalDateKey, isHabitDueOnDate } from "@/stores/habit-tracker-store";
 
 export function HabitsCompletedTodayMetric() {
