@@ -16,6 +16,11 @@ export function HabitHeatmapMetric() {
   const habits = useHabitTrackerStore((state) => state.habits);
   const completions = useHabitTrackerStore((state) => state.completions);
 
+  const activeHabits = useMemo(() => habits.filter((habit) => !habit.archivedAt), [habits]);
+  const activeHabitIds = useMemo(
+    () => new Set(activeHabits.map((habit) => habit.id)),
+    [activeHabits]
+  );
   const todayStr = getLocalDateKey();
   const currentYear = new Date().getFullYear();
 
@@ -23,7 +28,7 @@ export function HabitHeatmapMetric() {
   const availableYears = useMemo(() => {
     let earliestYear = currentYear;
 
-    habits.forEach((habit) => {
+    activeHabits.forEach((habit) => {
       if (!habit.startsOn) return;
       const year = Number(habit.startsOn.slice(0, 4));
       if (!Number.isNaN(year) && year < earliestYear) {
@@ -32,6 +37,7 @@ export function HabitHeatmapMetric() {
     });
 
     completions.forEach((completion) => {
+      if (!activeHabitIds.has(completion.habitId)) return;
       if (!completion.completedOn) return;
       const year = Number(completion.completedOn.slice(0, 4));
       if (!Number.isNaN(year) && year < earliestYear) {
@@ -44,7 +50,7 @@ export function HabitHeatmapMetric() {
       years.push(year);
     }
     return years;
-  }, [habits, completions, currentYear]);
+  }, [activeHabits, activeHabitIds, completions, currentYear]);
 
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const activeYear = availableYears.includes(selectedYear) ? selectedYear : currentYear;
@@ -54,6 +60,7 @@ export function HabitHeatmapMetric() {
     const map: Record<string, Set<string>> = {};
 
     completions.forEach((completion) => {
+      if (!activeHabitIds.has(completion.habitId)) return;
       if (!completion.completedOn) return;
       if (!map[completion.completedOn]) {
         map[completion.completedOn] = new Set();
@@ -62,7 +69,7 @@ export function HabitHeatmapMetric() {
     });
 
     return map;
-  }, [completions]);
+  }, [activeHabitIds, completions]);
 
   // Build Jan 1 – Dec 31 calendar grid with due counts, completed counts, and perfect-day status
   const weeks = useMemo(() => {
@@ -100,12 +107,7 @@ export function HabitHeatmapMetric() {
         if (inYear && !isFuture) {
           const completedSet = completionsByDate[dateStr];
 
-          habits.forEach((habit) => {
-            // Skip habits archived before this calendar date
-            if (habit.archivedAt && habit.archivedAt.slice(0, 10) <= dateStr) {
-              return;
-            }
-
+          activeHabits.forEach((habit) => {
             if (isHabitDueOnDate(habit, dateStr)) {
               dueCount++;
               if (completedSet?.has(habit.id)) {
@@ -134,7 +136,7 @@ export function HabitHeatmapMetric() {
     }
 
     return generatedWeeks;
-  }, [habits, completionsByDate, activeYear, todayStr]);
+  }, [activeHabits, completionsByDate, activeYear, todayStr]);
 
   const monthLabels = useMemo(() => {
     const labels: { name: string; colSpan: number }[] = [];
