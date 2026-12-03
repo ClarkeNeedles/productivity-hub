@@ -3,7 +3,19 @@
 - updated to v0.10.1
 - create the script for registering a metric - DONE
 - updated to v0.10.2
-- create the new financial tracker module - WAITING
+- create the new financial tracker module - IN PROGRESS
+    - financial tracker will have the same section in the top left like the habit tracker
+    - the main section will have the following features
+        - a tab for expenses, and a tab for revenues
+            - I want a red piping theme for expenses and green for revenues
+        - there will be an entry field with the following options
+            - how much money
+            - what category it is apart of
+            - what it is specifically (optional)
+            - is it a one time entry or is it recurring?
+                - if it is recurring it will reveal two seperate fields for the user to fill out
+                - when the reccuring payment starts and how often it reccurs
+
 
 - how should the financial tracker look and feel?
 - it should have all the basic functionality of the current financial entry form and google sheet that I have set up
