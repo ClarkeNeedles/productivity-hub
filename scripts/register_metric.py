@@ -1,18 +1,16 @@
 """
-This is a script for creating the skeleton for a new module
+This is a script for creating the skeleton for a new metric
 for the frontend.
 
 This script relies heavily on the current structure of the
-modules-config.ts and thus may break if that file changes.
+config files and thus may break if those file changes.
 
-This script also generates the module based on a template
-located in scripts/module.tsx.template.
+This script also generates the metric based on a template
+located in scripts/metric.tsx.template.
 
 The steps required for registering a new module are:
-    1. register the module id in frontend/configs/modules-config.ts
-    2. register the module id in frontend/configs/metrics-config.ts
-    3. register the module id in frontend/configs/add-module-config.ts
-    4. create the module file in frontend/components/modules/
+    1. register the metric id in frontend/configs/metrics-config.ts
+    2. Create the metric file in frontend/components/metrics/
 """
 
 from pathlib import Path
@@ -20,117 +18,58 @@ from string import Template
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-MODULES_PATH = REPO_ROOT / "frontend" / "components" / "modules"
-MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "modules-config.ts"
+METRICS_PATH = REPO_ROOT / "frontend" / "components" / "metrics"
 METRICS_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "metrics-config.ts"
-ADD_MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "add-module-config.ts"
-TEMPLATE = REPO_ROOT / "scripts" / "module.tsx.template"
+TEMPLATE = REPO_ROOT / "scripts" / "metric.tsx.template"
 
 
-def _update_config(
-    path: Path,
-    const_name: str,
-    replacements: list[tuple[str, str]],
-) -> None:
+def _update_metrics_config(kebab_name: str, pascal_case_name: str) -> None:
     try:
-        config_content = path.read_text(encoding="utf-8")
+        config_content = METRICS_CONFIG_PATH.read_text(encoding="utf-8")
     except FileNotFoundError:
-        print(f"Config file {path} is missing. Skipping.")
+        print(f"Config file {METRICS_CONFIG_PATH} is missing. Skipping.")
         return
     
-    if const_name in config_content:
-        print(f"{const_name} already exists in {path}. Skipping.")
+    if kebab_name in config_content:
+        print(f"{kebab_name} already exists in {METRICS_CONFIG_PATH}. Skipping.")
         return
 
     try:
-        for anchor, replacement in replacements:
-            if anchor not in config_content:
-                raise ValueError(f"Could not find anchor {anchor!r} in {path}.")
-            config_content = config_content.replace(anchor, replacement, 1)
+        anchor = "// import { Metric } from ..."
+        if anchor not in config_content:
+            raise ValueError(f"Could not find anchor {anchor} in {METRICS_CONFIG_PATH}.")
+        
+        config_content = config_content.replace(
+            anchor, 
+            f"import {{ {pascal_case_name}Metric }} from \"@/components/metrics/{kebab_name}-metric\";\n" + anchor, 
+            1
+        )
 
-        path.write_text(config_content, encoding="utf-8")
-        print(f"Successfully updated {path}\n")
+        anchor = "] as const;"
+        if anchor not in config_content:
+            raise ValueError(f"Could not find anchor {anchor} in {METRICS_CONFIG_PATH}.")
+        
+        config_content = config_content.replace(
+            anchor, 
+            f"  \"{kebab_name}\",\n" + anchor, 
+            1
+        )
+
+        METRICS_CONFIG_PATH.write_text(config_content, encoding="utf-8")
+        print(f"Successfully updated {METRICS_CONFIG_PATH}\n")
     except Exception as e:
-        print(f"Ran into exception: {e} while trying to update {path}. Skipping.")
+        print(f"Ran into exception: {e} while trying to update {METRICS_CONFIG_PATH}. Skipping.")
 
 
-def _update_modules_config(const_name: str, kebab_name: str) -> None:
-    _update_config(
-        path=MODULES_CONFIG_PATH,
-        const_name=const_name,
-        replacements=[
-            (
-                "\nexport const MODULE_IDS = [",
-                (
-                    f"export const {const_name}_MODULE_ID = \"{kebab_name}\" as const;\n"
-                    "\nexport const MODULE_IDS = ["
-                ),
-            ),
-            (
-                "] as const;",
-                f"  {const_name}_MODULE_ID,\n] as const;",
-            ),
-        ],
-    )
+def _create_metric_file(pascal_case_name: str, file_name: str) -> None:
+    file_path = METRICS_PATH / file_name
 
+    if file_path.exists():
+        answer = input(f"{file_name} already exists, overwrite? (y/N): ").strip().lower()
+        if answer != "y":
+            print(f"Skipping creation of {file_name}")
+            return
 
-def _update_metrics_config(const_name: str) -> None:
-    _update_config(
-        path=METRICS_CONFIG_PATH,
-        const_name=const_name,
-        replacements=[
-            (
-                "  type ModuleId,",
-                f"  {const_name}_MODULE_ID,\n  type ModuleId,",
-            ),
-            (
-                "} satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;",
-                (
-                    f"  [{const_name}_MODULE_ID]: [],\n"
-                    "} satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;"
-                ),
-            ),
-            (
-                "} satisfies Record<ModuleId, MetricId[]>;",
-                (
-                    f"  [{const_name}_MODULE_ID]: [],\n"
-                    "} satisfies Record<ModuleId, MetricId[]>;"
-                ),
-            ),
-        ],
-    )
-
-
-def _update_add_module_config(const_name: str, camel_case_name: str, kebab_name: str) -> None:
-    _update_config(
-        path=ADD_MODULES_CONFIG_PATH,
-        const_name=const_name,
-        replacements=[
-            (
-                "import type { ModuleDefinition } from \"@/types/module-definition\";",
-                (
-                    f"import {{ {camel_case_name}Module }} from "
-                    f"\"@/components/modules/{kebab_name}-module\";\n"
-                    "import type { ModuleDefinition } from \"@/types/module-definition\";"
-                ),
-            ),
-            (
-                "  type ModuleId,",
-                f"  {const_name}_MODULE_ID,\n  type ModuleId,",
-            ),
-            (
-                "} satisfies Record<ModuleId, ModuleDefinition>;",
-                (
-                    f"  [{const_name}_MODULE_ID]: {camel_case_name}Module,\n"
-                    "} satisfies Record<ModuleId, ModuleDefinition>;"
-                ),
-            ),
-        ],
-    )
-
-
-def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name: str, 
-                       title_name: str, file_name: str) -> None:
     # Create the template text
     try:
         template_text = TEMPLATE.read_text(encoding="utf-8")
@@ -142,58 +81,37 @@ def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name:
 
     # Fill out the template values
     values = {
-        "const_name": const_name,
         "pascal_case_name": pascal_case_name,
-        "camel_case_name": camel_case_name,
-        "title_name": title_name,
-        "show_options": "",
-        "show_title": "",
-        "max_metrics": "",
     }
-
-    default = input("Default Setup? (y/N): ").strip().lower()
-    if default == "y":
-        values["show_options"] = "true"
-        values["show_title"] = "true"
-        values["max_metrics"] = "2"
-    else:
-        answer = input("Show module card options? (y/N): ").strip().lower()
-        values["show_options"] = "true" if answer == "y" else "false"
-
-        answer = input("Show module card title? (y/N): ").strip().lower()
-        values["show_title"] = "true" if answer == "y"  else "false"
-
-        answer = input("Max metrics shown on module card? [Press enter for default (2)]: ").strip().lower()
-        values["max_metrics"] = "2" if answer == ""  else answer
 
     # Write the new file with the filled out template
     try:
         result = template.substitute(values)
-        (MODULES_PATH / file_name).write_text(result, encoding="utf-8")
+        file_path.write_text(result, encoding="utf-8")
 
-        print(f"Successfully created {MODULES_PATH / file_name}\n")
+        print(f"Successfully created {file_path}")
     except Exception as e:
-        print(f"Ran into exception: {e} while trying to create module file. Skipping.")
+        print(f"Ran into exception: {e} while trying to create {file_path}. Skipping.")
 
 
 def main():
-    # Get the full module name as ["word1", "word2", etc..]
-    module_name = input("Enter the module name as seperate words (e.g., Financial Tracker): ").lower().split()
+    # Get the full metric name as ["word1", "word2", etc..]
+    metric_name = input("Enter the metric name as seperate words (e.g., Best Streak): ").lower().split()
 
-    # Generate naming formats from module_name (e.g. Financial Tracker)
-    kebab_name = "-".join(module_name) # "financial-tracker"
-    file_name = kebab_name + "-module.tsx" # "financial-tracker-module.tsx"
-    const_name = "_".join(word.upper() for word in module_name) # "FINANCIAL_TRACKER"
-    pascal_case_name = "".join(word.capitalize() for word in module_name) # "FinancialTracker"
-    camel_case_name = pascal_case_name[0].lower() + pascal_case_name[1:] # "financialTracker"
-    title_name = " ".join(word.capitalize() for word in module_name) # "Financial Tracker"
+    # Generate naming formats from metric_name (e.g. Best Streak)
+    kebab_name = "-".join(metric_name) # "best-streak"
+    file_name = kebab_name + "-metric.tsx" # "best-steak-metric.tsx"
+    pascal_case_name = "".join(word.capitalize() for word in metric_name) # "BestStreak"
 
-    _update_modules_config(const_name=const_name, kebab_name=kebab_name)
-    _update_metrics_config(const_name=const_name)
-    _update_add_module_config(const_name=const_name, camel_case_name=camel_case_name, 
-        kebab_name=kebab_name)
-    _create_module_file(const_name=const_name, pascal_case_name=pascal_case_name, 
-        camel_case_name=camel_case_name, title_name=title_name, file_name=file_name)
+    _create_metric_file(pascal_case_name=pascal_case_name, file_name=file_name)
+    _update_metrics_config(kebab_name=kebab_name, pascal_case_name=pascal_case_name)
+
+    print("\nYour next steps are to:\n" \
+        f"  1. Start writing the code for {pascal_case_name}Metric component in " \
+        f"frontend/components/metrics/{file_name}\n"
+        f"  2. Utilize the metric for whatever ModulePage you want in frontend/components/modules/\n"
+        f"  3. Wire up the component in DEFAULT_MODULE_METRICS and AVAILABLE_MODULE_METRICS " \
+        f"for the appropriate module in configs/metrics-config.ts\n")
     
 
 if __name__ == "__main__":

@@ -8,13 +8,15 @@ import {
 } from "@/configs/modules-config";
 import { CurrentStreakMetric } from "@/components/metrics/current-streak-metric";
 import { BestStreakMetric } from "@/components/metrics/best-streak-metric";
-import { HabitsCompletedTodayMetric } from "@/components/metrics/habits-completed-metric";
+import { HabitsCompletedMetric } from "@/components/metrics/habits-completed-metric";
+import { WeeklyBudgetMetric } from "@/components/metrics/weekly-budget-metric";
+// import { Metric } from ...
 
 export const AVAILABLE_METRICS = [
   "current-streak",
   "best-streak",
   "habits-completed",
-  "place_holder",
+  "weekly-budget",
 ] as const;
 
 // Evaluates to "current-streak" | "best-streak" | etc.
@@ -26,7 +28,7 @@ export const AVAILABLE_MODULE_METRICS = {
     { id: "best-streak", name: "Best Streak", renderMetric: BestStreakMetric },
   ],
   [HABIT_TRACKER_MODULE_ID]: [
-    { id: "habits-completed", name: "Habits Completed", renderMetric: HabitsCompletedTodayMetric },
+    { id: "habits-completed", name: "Habits Completed", renderMetric: HabitsCompletedMetric },
   ],
   [TODO_LIST_MODULE_ID]: [],
   [FINANCIAL_TRACKER_MODULE_ID]: [],

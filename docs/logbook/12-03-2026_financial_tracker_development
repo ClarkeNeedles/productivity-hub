@@ -1,0 +1,26 @@
+- updated to v0.10.0
+- ask the user if they want to register the module as a stateful module - DONE
+- updated to v0.10.1
+- create the script for registering a metric - DONE
+- updated to v0.10.2
+- create the new financial tracker module - WAITING
+
+- how should the financial tracker look and feel?
+- it should have all the basic functionality of the current financial entry form and google sheet that I have set up
+- features
+    - it should look similar to the habit tracker with the main user interface in the top left and the stats and other stuff around it
+        - the main interface should have the purchase form
+    - easy to use financial purchase form (main purpose), this should mimic the google form
+        - it would contain two seperate options, either purchase or gain
+        - it would have the fields: category of purchase, amount, specifically what it is (common options as a dropdown with an other typing box)
+    - ability to create recurring salary
+    - ability to create recurring payments
+    - it should have a list of everything that you bought or gained for that given day
+    - you should have the ability to set weekly and monthly budgets for all categories and see how much you have used up weekly and monthly
+    - you should show your profits per payment period
+- my old financial tracker data was only calculating financial expenses which is fine, we can just assume I was in the red for all that time
+    - now I can use this tracker to track expenses as well as income
+    - you can use it to check how much you are profiting per payment period
+        - even during the current payment period it could show you how much you would profit
+    - I wonder if there is a way to show how much total you have profitted, but it would include all the previous data as well
+        - you could make this a range which only includes the data from a certain chunk of time

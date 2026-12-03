@@ -3,16 +3,19 @@ This is a script for creating the skeleton for a new module
 for the frontend.
 
 This script relies heavily on the current structure of the
-modules-config.ts and thus may break if that file changes.
+config files and thus may break if those file changes.
 
-This script also generates the module based on a template
-located in scripts/module.tsx.template.
+This script also generates the module and store based on templates:
+    scripts/module.tsx.template
+    scripts/store.ts.template
 
 The steps required for registering a new module are:
     1. register the module id in frontend/configs/modules-config.ts
     2. register the module id in frontend/configs/metrics-config.ts
     3. register the module id in frontend/configs/add-module-config.ts
     4. create the module file in frontend/components/modules/
+    5. create the store file in frontend/stores/
+    6. add the store in frontend/providers/module-stores-provider.tsx"
 """
 
 from pathlib import Path
@@ -27,7 +30,7 @@ METRICS_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "metrics-config.ts"
 ADD_MODULES_CONFIG_PATH = REPO_ROOT / "frontend" / "configs" / "add-module-config.ts"
 STORE_PROVIDER_CONFIG_PATH = REPO_ROOT / "frontend" / "providers" / "module-stores-provider.tsx"
 MODULE_TEMPLATE = REPO_ROOT / "scripts" / "module.tsx.template"
-STORE_TEMPLATE = REPO_ROOT / "scripts" / "store.tsx.template"
+STORE_TEMPLATE = REPO_ROOT / "scripts" / "store.ts.template"
 
 
 def _update_config(
@@ -172,17 +175,36 @@ def _update_store_provider(pascal_case_name: str, kebab_name: str, camel_case_na
     )
 
 
-def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name: str, 
-                       title_name: str, moudule_file_name: str) -> None:
+def _create_file_from_template(file_parent: Path, file_name: str, template_file: Path, template_values: dict[str, str]):
+    file_path = file_parent / file_name
+    
+    if file_path.exists():
+        answer = input(f"{file_name} already exists, overwrite? (y/N): ").strip().lower()
+        if answer != "y":
+            print(f"Skipping creation of {file_name}")
+            return
+        
     # Create the template text
     try:
-        template_text = MODULE_TEMPLATE.read_text(encoding="utf-8")
+        template_text = template_file.read_text(encoding="utf-8")
     except FileNotFoundError:
-        print("Module template file is missing. Skipping.")
+        print(f"Template file {template_file} is missing. Skipping.")
         return
     
     template = Template(template_text)
 
+    # Write the new file with the filled out template
+    try:
+        result = template.substitute(template_values)
+        file_path.write_text(result, encoding="utf-8")
+
+        print(f"Successfully created {file_path}")
+    except Exception as e:
+        print(f"Ran into exception: {e} while trying to create {file_path} Skipping.")
+
+
+def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name: str, 
+                       title_name: str, module_file_name: str) -> None:
     # Fill out the template values
     values = {
         "const_name": const_name,
@@ -209,40 +231,19 @@ def _create_module_file(const_name: str, pascal_case_name: str, camel_case_name:
         answer = input("Max metrics shown on module card? [Press enter for default (2)]: ").strip().lower()
         values["max_metrics"] = "2" if answer == ""  else answer
 
-    # Write the new file with the filled out template
-    try:
-        result = template.substitute(values)
-        (MODULES_PATH / moudule_file_name).write_text(result, encoding="utf-8")
-
-        print(f"Successfully created {MODULES_PATH / moudule_file_name}\n")
-    except Exception as e:
-        print(f"Ran into exception: {e} while trying to create module file. Skipping.")
+    _create_file_from_template(file_parent=MODULES_PATH, file_name=module_file_name, 
+                               template_file=MODULE_TEMPLATE, template_values=values)
 
 
 def _create_store_file(pascal_case_name: str, title_name: str, store_file_name: str) -> None:
-    # Create the template text
-    try:
-        template_text = STORE_TEMPLATE.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        print("Store template file is missing. Skipping.")
-        return
-    
-    template = Template(template_text)
-
     # Fill out the template values
     values = {
         "pascal_case_name": pascal_case_name,
         "title_name": title_name,
     }
 
-    # Write the new file with the filled out template
-    try:
-        result = template.substitute(values)
-        (STORES_PATH / store_file_name).write_text(result, encoding="utf-8")
-
-        print(f"Successfully created {STORES_PATH / store_file_name}\n")
-    except Exception as e:
-        print(f"Ran into exception: {e} while trying to create store file. Skipping.")
+    _create_file_from_template(file_parent=STORES_PATH, file_name=store_file_name, 
+                               template_file=STORE_TEMPLATE, template_values=values)
 
 
 def main():
@@ -251,24 +252,29 @@ def main():
 
     # Generate naming formats from module_name (e.g. Financial Tracker)
     kebab_name = "-".join(module_name) # "financial-tracker"
-    moudule_file_name = kebab_name + "-module.tsx" # "financial-tracker-module.tsx"
+    module_file_name = kebab_name + "-module.tsx" # "financial-tracker-module.tsx"
     store_file_name = kebab_name + "-store.ts" # "financial-tracker-store.ts"
     const_name = "_".join(word.upper() for word in module_name) # "FINANCIAL_TRACKER"
     pascal_case_name = "".join(word.capitalize() for word in module_name) # "FinancialTracker"
     camel_case_name = pascal_case_name[0].lower() + pascal_case_name[1:] # "financialTracker"
     title_name = " ".join(word.capitalize() for word in module_name) # "Financial Tracker"
 
+    _create_module_file(const_name=const_name, pascal_case_name=pascal_case_name, 
+            camel_case_name=camel_case_name, title_name=title_name, module_file_name=module_file_name)
     _update_modules_config(const_name=const_name, kebab_name=kebab_name)
     _update_metrics_config(const_name=const_name)
     _update_add_module_config(const_name=const_name, camel_case_name=camel_case_name, 
         kebab_name=kebab_name)
-    _create_module_file(const_name=const_name, pascal_case_name=pascal_case_name, 
-        camel_case_name=camel_case_name, title_name=title_name, moudule_file_name=moudule_file_name)
 
-    stateful = input("Register the module as a stateful module? (Will it store user data in database?) (y/N): ").strip().lower()
-    if stateful:
+    stateful = input("\nRegister the module as a stateful module? (Will it store user data in database?) (y/N): ").strip().lower()
+    if stateful == "y":
         _create_store_file(pascal_case_name=pascal_case_name, title_name=title_name, store_file_name=store_file_name)
         _update_store_provider(pascal_case_name=pascal_case_name, kebab_name=kebab_name, camel_case_name=camel_case_name)
+
+    print("\nYour next steps are to:\n" \
+        f"  1. Start writing the code for {pascal_case_name}Page and {pascal_case_name}SettingsPage " \
+        f"in frontend/components/modules/{module_file_name}\n"
+        f"  2. Start writing the code for the create{pascal_case_name}Store in frontend/stores/{store_file_name}\n")
 
 if __name__ == "__main__":
     SystemExit(main())

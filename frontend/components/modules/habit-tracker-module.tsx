@@ -7,7 +7,7 @@ import { HABIT_TRACKER_MODULE_ID } from "@/configs/modules-config";
 import { HabitListMetric } from "@/components/metrics/habit-list-metric";
 import { useHabitTrackerStore } from "@/providers/module-stores-provider";
 import { getLocalDateKey, isHabitDueOnDate, type Habit } from "@/stores/habit-tracker-store";
-import { HabitsCompletedTodayMetric } from "@/components/metrics/habits-completed-metric";
+import { HabitsCompletedMetric } from "@/components/metrics/habits-completed-metric";
 import { HabitHeatmapMetric } from "@/components/metrics/habit-heatmap-metric";
 
 function HabitTrackerPage() {
@@ -45,7 +45,7 @@ function HabitTrackerPage() {
             </p>
           </div>
 
-          <HabitsCompletedTodayMetric />
+          <HabitsCompletedMetric />
         </aside>
       </div>
 

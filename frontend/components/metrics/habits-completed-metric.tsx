@@ -3,7 +3,7 @@
 import { useHabitTrackerStore } from "@/providers/module-stores-provider";
 import { getLocalDateKey, isHabitDueOnDate } from "@/stores/habit-tracker-store";
 
-export function HabitsCompletedTodayMetric() {
+export function HabitsCompletedMetric() {
   const habits = useHabitTrackerStore((state) => state.habits);
   const completions = useHabitTrackerStore((state) => state.completions);
 

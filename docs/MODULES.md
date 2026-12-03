@@ -16,18 +16,17 @@
         4. create the module file in frontend/components/modules/
         5. create the store for the module in frontend/stores/
         6. add the store in frontend/providers/modules-store-provider.tsx
-        7. Start writing the code for ModulePage and ModuleSettingsPage in components/modules/<name>-module.tsx
-    - Step 3 is done by the user after setup is complete
+        7. Start writing the code for ModulePage and ModuleSettingsPage in frontend/components/modules/<name>-module.tsx
+        8. Start writing the code for the module store in frontend/stores/<name>-store.tsx
+    - Step 7 & 8 are done by the user after setup is complete
 
 - Creating a metric
     - For an easy way of registering a new metric before starting development you can run scripts/register_metric.py
         - this is essentially creating the skeleton and wires everything up for the module which makes it quicker to start coding
     - The steps for setting up a metric:
-        1. register the metric id in configs/metrics-config.ts
-        2. Create the metric file in components/metrics/
-        3. Start writing the code for the metric component in components/metrics/<name>-metric.tsx
-        4. Wire up the component in:
-            1. ModulePage in components/modules/<name>-module.tsx
-            2. DEFAULT_MODULE_METRICS in configs/metrics-config.ts
-    - Step 3 and 4 are done by the user after setup is complete
-        - there is an option to wire up the component in the register script though
+        1. register the metric id in frontend/configs/metrics-config.ts
+        2. Create the metric file in frontend/components/metrics/
+        3. Start writing the code for the metric component in frontend/components/metrics/<name>-metric.tsx
+        4. Utilize the metric whatever ModulePage you want in frontend/components/modules/
+        5. Wire up the component in DEFAULT_MODULE_METRICS and AVAILABLE_MODULE_METRICS for the given module in configs/metrics-config.ts
+    - Step 3 & 4 are done by the user after setup is complete
