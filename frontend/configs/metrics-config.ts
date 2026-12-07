@@ -10,6 +10,7 @@ import { CurrentStreakMetric } from "@/components/metrics/current-streak-metric"
 import { BestStreakMetric } from "@/components/metrics/best-streak-metric";
 import { HabitsCompletedMetric } from "@/components/metrics/habits-completed-metric";
 import { WeeklyBudgetMetric } from "@/components/metrics/weekly-budget-metric";
+import { FinancialTrackerMetric } from "@/components/metrics/financial-tracker-metric";
 // import { Metric } from ...
 
 export const AVAILABLE_METRICS = [
@@ -17,6 +18,7 @@ export const AVAILABLE_METRICS = [
   "best-streak",
   "habits-completed",
   "weekly-budget",
+  "financial-tracker",
 ] as const;
 
 // Evaluates to "current-streak" | "best-streak" | etc.

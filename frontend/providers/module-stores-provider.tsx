@@ -46,7 +46,7 @@ export const ModuleStoresProvider = ({
       storesRef.current.streakStore.getState().fetchStreak();
       storesRef.current.modulesStore.getState().fetchActiveModuleIds();
       storesRef.current.habitTrackerStore.getState().fetchHabits();
-      storesRef.current.financialTrackerStore.getState().fetchFinancialTrackerItems();
+      storesRef.current.financialTrackerStore.getState().fetchFinancialData();
     } // Hydrate
   }, [userId]);
 

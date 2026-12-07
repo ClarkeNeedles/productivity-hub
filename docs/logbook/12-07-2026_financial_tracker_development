@@ -1,0 +1,41 @@
+- updated to v0.10.0
+- ask the user if they want to register the module as a stateful module - DONE
+- updated to v0.10.1
+- create the script for registering a metric - DONE
+- updated to v0.10.2
+- create the new financial tracker module - IN PROGRESS
+    - financial tracker will have the same section in the top left like the habit tracker
+    - the main section will have the following features
+        - a slider for selecting either expenses or revenues
+        - I want a red piping theme for expenses and green for revenues
+        - there will be an entry field with the following options
+            - how much money
+            - what category it is apart of
+            - what it is specifically (optional)
+            - is it a one time entry or is it recurring?
+                - if it is recurring it will reveal two seperate fields for the user to fill out
+                - when the reccuring payment starts and how often it reccurs
+        - maybe we can have a budgetting tab that lets the user set weekly and monthly budgets for certain categories
+    - what should we store in the db?
+        - revenues acts the exact same as expenses
+        - we have two different types (one time entry, recurring entry)
+            - one time entry contains (expense/revenue, dollars, category, what it is, date)
+            - recurring entry contains (expense/revenue, dollars, category, what it is, start date, repeats every x days)
+    - what sort of metrics should we have?
+        - how much of the weekly/monthly budget you have used up
+        - your profit/loss for the given payment period/month (every 2 weeks, assuming you get paid at the end of 2 week period)
+            - this would be calculated based on all revenues - expenses for a given period. Assuming the recurring expense/revenue will be incured for that period (projected)
+- implemented the very first version of the main financial tracker metric - DONE
+- need to now actually take my data from the google sheet and port it into the database - DONE
+    - store the amount as cents and divide by 100 in the UI to avoid storage issues
+    - add an archived at field for future use
+    - use a recurrence unit so that users can specify recurring every 14 days or 1 month
+    - use a single table with the recurring flag for recurring events
+    - entries
+        - id, user_id, type (revenue/expense), amount_cents (integer), category, description, date, repeat_interval, repeat_unit, end_date
+    - budgets
+        - id, user_id, category, limit_cents, period
+    - categories
+        - id, expense categories, revenue categories
+    - created a temporary script to port all the google sheet data into the new user_data row
+- update the store file for the financial tracker to store data and retrieve data from database - IN PROGRESS
