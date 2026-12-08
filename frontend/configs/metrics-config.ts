@@ -33,18 +33,12 @@ export const AVAILABLE_MODULE_METRICS = {
     { id: "habits-completed", name: "Habits Completed", renderMetric: HabitsCompletedMetric },
   ],
   [TODO_LIST_MODULE_ID]: [],
-  [FINANCIAL_TRACKER_MODULE_ID]: [
-    {
-      id: "financial-budgets",
-      name: "Financial Budgets",
-      renderMetric: FinancialBudgetsMetric,
-    },
-  ],
+  [FINANCIAL_TRACKER_MODULE_ID]: [],
 } satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;
 
 export const DEFAULT_MODULE_METRICS = {
   [STREAK_COUNTER_MODULE_ID]: ["current-streak", "best-streak"],
   [HABIT_TRACKER_MODULE_ID]: ["habits-completed"],
   [TODO_LIST_MODULE_ID]: [],
-  [FINANCIAL_TRACKER_MODULE_ID]: ["financial-budgets"],
+  [FINANCIAL_TRACKER_MODULE_ID]: [],
 } satisfies Record<ModuleId, MetricId[]>;

@@ -1,0 +1,52 @@
+- life score module (how it will work)
+	- lives as a standard module, but is added as a component dashboard page
+	- should not be able to be selected by the "add module" module (controlled via an optional flag on ModuleDefinition like isSystemModule: true or hideFromPicker: true)
+	- it will track which modules are actively added via activeModuleIds in order to determine overall life score and per module life score
+	- today's life score will be calculated live on the fly, then stored as a daily snapshot after each day
+	- the stored daily results can then be used to aggregate weekly, monthly, and yearly life scores
+	- instead of the life score module knowing how to calculate the score for every single module, each module owns and exposes its own scoring logic
+	- ModuleDefinition will have an optional method: calculateLifeScore?: (date: Date) => number | null
+	- the life score module can loop over activeModuleIds, look up each definition in MODULE_LIST[id], and call calculateLifeScore(date) if it exists
+	- no separate supportsLifeScore boolean flag is needed because checking whether calculateLifeScore is defined on the module definition already tells us if it supports it
+	- returning null from calculateLifeScore allows modules to opt out of a specific day (e.g., no tasks scheduled today) without dragging down the overall average
+
+- life score module (how it looks)
+    - lives on the dashboard page
+    - it will show the life score for today, this week, this month
+        - the life score for the current week/month will always be an average
+        - there will be an average all time score marker on the metric for day, week, month
+        - there will be a best all time score marker on the metric for day, week, month
+    - all the life score metrics will be based on a semi circle gauge visual component
+    - we should have a heatmap metric for the life score
+
+- how the calculation works
+    - a weighted distribution score based on a maximum score of 100%
+    - if one module returns nothing for that given day, its weight should be redistributed accross all other modules
+    - the weights should be defaulted to an even split across all active modules, while letting the user update the weights
+    - lets say the user adds 3 new modules
+        - each module gets a 33.33% weight
+    - lets say the user increases the weight of module A to 50%
+        - this means the other 50% of the weight should be split evenly between the previous weight of the two modules
+        - since they both had the same weight, aka 1:1 this means they split the other 50% evenly and get 25% each
+    - lets say that ther are two modules A and B. Module A has 65% weight, module B has 35%
+        - what would happen if we were to add a third module C
+        - we would take the overall weight 100% split it among the total number of modules
+        - module C will gets its default wieght
+        - Module A and B split the remaining 66.67% based on their current weight split
+        - this would be 65/35 
+- unified weight redistribution algorithm (works for editing, adding, and removing modules)
+	- core concept: every weight change is handled by the exact same rebalanceWeights(weights, targetId, newWeight) function
+		- editing a weight: change targetId from oldWeight to newWeight
+		- adding a module: insert targetId with oldWeight = 0, then change it to newWeight = 100 / newTotalCount
+		- removing a module: change targetId from oldWeight to newWeight = 0, then delete targetId from the active weights map
+	- guard against single module: if there is only 1 active module left, lock its weight at 100
+	- step 1: find remainingTotal by summing the old weights of all active modules except targetId (100 - oldWeight)
+	- step 2: find weightToDistribute by subtracting newWeight from 100 (100 - newWeight)
+	- step 3: set targetId's weight to newWeight
+	- step 4: update every other active module's weight
+		- normal case (remainingTotal > 0): set each module to weightToDistribute * (module.oldWeight / remainingTotal)
+		- zero-division edge case (remainingTotal === 0): if all other modules were previously 0, split weightToDistribute equally among them (weightToDistribute / (otherModules.length))
+	- step 5: fix rounding drift so the total always equals 100
+		- round all weights to 2 decimal places (or whole integers)
+		- if the sum is slightly off (e.g. 99.99 or 100.01), add or subtract the tiny difference from the largest unchanged module
+

@@ -4,7 +4,6 @@ These are mainly things that should be done in the future but are not functional
     - start working on the life score module - WAITING
         - design ideas are in a logbook entry
         - this is essentially our dashboard module
-    - create a python script that enables a developer to easily create a new module and wire everything up so they can start developing right away - WAITING
     - after adding module, it gets stuck on add module page before returning to /modules - WAITING
     - overall loading is slow and there are visible transitions - WAITING
         - need to pre load all the module cards as well as metrics before hand

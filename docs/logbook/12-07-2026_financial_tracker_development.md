@@ -57,6 +57,7 @@
 - show each past recurring occurrence and preserve history when editing or deleting its future schedule - DONE
 - backfill recurring transaction occurrences as dated one-time entries with a dry-run-first script - DONE
 - load financial log entries and budget totals directly from stored entry dates - DONE
+- updated to v0.11.0
 - need to remove all current paycheque entries from db - WAITING
 - we should have a new seperate block of data called recurring_entries? - WAITING
 - I think that we should add a new type in the jsonb table called like recurring_entries. This would be what we are editing when we edit a recurring entry from the entries table and would affect future entries. This way we have a single source of truth that is entirely seperate from the entries - WAITING

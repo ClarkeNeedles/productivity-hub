@@ -1,5 +1,5 @@
 ![Status: In Progress](https://img.shields.io/badge/status-in%20progress-blue)
-![Version: 0.10.2](https://img.shields.io/badge/version-0.10.2-green)
+![Version: 0.11.0](https://img.shields.io/badge/version-0.11.0-green)
 
 # Amelify
 

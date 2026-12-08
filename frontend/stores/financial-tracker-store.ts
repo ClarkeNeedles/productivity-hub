@@ -14,9 +14,22 @@ export type FinancialEntry = {
   subcategory: string;
   description: string | null;
   date: string; // YYYY-MM-DD (transaction date or recurring start date)
-  repeatInterval: number | null;
-  repeatUnit: RecurrenceUnit | null;
+  createdAt: string;
+};
+
+export type RecurringFinancialEntry = {
+  id: string;
+  type: TransactionType;
+  amountCents: number;
+  category: string;
+  subcategory: string;
+  description: string | null;
+  startDate: string;          // YYYY-MM-DD
+  nextOccurrenceDate: string; // YYYY-MM-DD (next date to materialize)
+  repeatInterval: number;
+  repeatUnit: RecurrenceUnit;
   endDate: string | null;
+  isActive: boolean;
   createdAt: string;
 };
 
@@ -54,12 +67,25 @@ export type CreateEntryInput = {
   subcategory: string;
   description?: string | null;
   date: string;
-  repeatInterval?: number | null;
-  repeatUnit?: RecurrenceUnit | null;
-  endDate?: string | null;
 };
 
 export type UpdateEntryInput = Partial<CreateEntryInput>;
+
+export type CreateRecurringEntryInput = {
+  type: TransactionType;
+  amountCents: number;
+  category: string;
+  subcategory: string;
+  description?: string | null;
+  startDate: string;
+  repeatInterval: number;
+  repeatUnit: RecurrenceUnit;
+  endDate?: string | null;
+};
+
+export type UpdateRecurringEntryInput = Partial<CreateRecurringEntryInput> & {
+  isActive?: boolean;
+};
 
 export type UpsertBudgetInput = {
   id?: string;
@@ -72,6 +98,7 @@ export type UpsertBudgetInput = {
 export interface FinancialTrackerStateProps {
   userId: string | null;
   entries: FinancialEntry[];
+  recurringEntries: RecurringFinancialEntry[];
   budgets: FinancialBudget[];
   categories: FinancialCategories;
   error: string | null;
@@ -82,6 +109,13 @@ export interface FinancialTrackerActions {
   createEntry: (input: CreateEntryInput) => Promise<void>;
   updateEntry: (entryId: string, input: UpdateEntryInput) => Promise<void>;
   deleteEntry: (entryId: string) => Promise<void>;
+  createRecurringEntry: (input: CreateRecurringEntryInput) => Promise<void>;
+  updateRecurringEntry: (
+    recurringId: string,
+    input: UpdateRecurringEntryInput
+  ) => Promise<void>;
+  deleteRecurringEntry: (recurringId: string) => Promise<void>;
+  processDueRecurringEntries: () => Promise<void>;
   upsertBudget: (input: UpsertBudgetInput) => Promise<void>;
   deleteBudget: (budgetId: string) => Promise<void>;
   addCategory: (type: TransactionType, categoryName: string) => Promise<void>;
@@ -102,6 +136,7 @@ export type FinancialTrackerStore = FinancialTrackerStateProps & FinancialTracke
 
 type PersistedFinancialState = {
   entries: FinancialEntry[];
+  recurring_entries: RecurringFinancialEntry[];
   budgets: FinancialBudget[];
   categories: FinancialCategories;
 };
@@ -164,52 +199,72 @@ function addIntervalToUtcDate(date: Date, interval: number, unit: RecurrenceUnit
   return next;
 }
 
-/**
- * Materializes past occurrences when a recurring rule is edited or deleted.
- */
-function getRecurringOccurrencesInRange(
+function materializeDueRecurringEntries(
   entries: FinancialEntry[],
-  startDateKey: string,
-  endDateKey: string
-): ProjectedOccurrence[] {
-  const todayKey = getLocalDateKey();
-  const rangeStart = getDateFromKey(startDateKey);
-  const occurrences: ProjectedOccurrence[] = [];
+  recurringEntries: RecurringFinancialEntry[],
+  todayKey: string
+): {
+  entries: FinancialEntry[];
+  recurringEntries: RecurringFinancialEntry[];
+  didMaterialize: boolean;
+} {
+  const newGeneratedEntries: FinancialEntry[] = [];
+  let didMaterialize = false;
 
-  for (const entry of entries) {
-    // One-time entry
-    if (!entry.repeatInterval || !entry.repeatUnit) {
-      if (entry.date >= startDateKey && entry.date <= endDateKey) {
-        occurrences.push({
-          ...entry,
-          occurrenceDate: entry.date,
-          isProjected: entry.date > todayKey,
-        });
+  const updatedRecurringEntries = recurringEntries.map((rule) => {
+    if (!rule.isActive) return rule;
+
+    let cursorKey = rule.nextOccurrenceDate;
+    let isActive = rule.isActive;
+
+    while (cursorKey <= todayKey) {
+      if (rule.endDate && cursorKey > rule.endDate) {
+        isActive = false;
+        break;
       }
-      continue;
+
+      newGeneratedEntries.push({
+        id: crypto.randomUUID(),
+        type: rule.type,
+        amountCents: rule.amountCents,
+        category: rule.category,
+        subcategory: rule.subcategory,
+        description: rule.description,
+        date: cursorKey,
+        createdAt: new Date().toISOString(),
+      });
+
+      didMaterialize = true;
+
+      const nextDate = addIntervalToUtcDate(
+        getDateFromKey(cursorKey),
+        rule.repeatInterval,
+        rule.repeatUnit
+      );
+      cursorKey = formatUtcDateKey(nextDate);
+
+      if (rule.endDate && cursorKey > rule.endDate) {
+        isActive = false;
+        break;
+      }
     }
 
-    // Recurring entry
-    const ruleEndKey = entry.endDate && entry.endDate < endDateKey ? entry.endDate : endDateKey;
-    const ruleEnd = getDateFromKey(ruleEndKey);
+    return {
+      ...rule,
+      nextOccurrenceDate: cursorKey,
+      isActive,
+    };
+  });
 
-    let cursor = getDateFromKey(entry.date);
-    if (cursor > ruleEnd) continue;
-
-    while (cursor <= ruleEnd) {
-      if (cursor >= rangeStart) {
-        const occKey = formatUtcDateKey(cursor);
-        occurrences.push({
-          ...entry,
-          occurrenceDate: occKey,
-          isProjected: occKey > todayKey,
-        });
-      }
-      cursor = addIntervalToUtcDate(cursor, entry.repeatInterval, entry.repeatUnit);
-    }
+  if (!didMaterialize) {
+    return { entries, recurringEntries, didMaterialize: false };
   }
 
-  return occurrences.sort((a, b) => b.occurrenceDate.localeCompare(a.occurrenceDate));
+  return {
+    entries: [...newGeneratedEntries, ...entries],
+    recurringEntries: updatedRecurringEntries,
+    didMaterialize: true,
+  };
 }
 
 export function getEntriesInRange(
@@ -222,32 +277,6 @@ export function getEntriesInRange(
     .filter((entry) => entry.date >= startDateKey && entry.date <= endDateKey)
     .map((entry) => ({ ...entry, isProjected: entry.date > todayKey }))
     .sort((a, b) => b.date.localeCompare(a.date));
-}
-
-function getOccurredRecurringEntries(entry: FinancialEntry, todayKey: string): FinancialEntry[] {
-  if (!entry.repeatInterval || !entry.repeatUnit) return [];
-
-  return getRecurringOccurrencesInRange([entry], entry.date, todayKey).map((occurrence) => ({
-    ...entry,
-    id: crypto.randomUUID(),
-    date: occurrence.occurrenceDate,
-    repeatInterval: null,
-    repeatUnit: null,
-    endDate: null,
-  }));
-}
-
-function getNextOccurrenceDate(entry: FinancialEntry, todayKey: string): string | null {
-  if (!entry.repeatInterval || !entry.repeatUnit) return null;
-
-  let cursor = getDateFromKey(entry.date);
-  let occurrenceDate = formatUtcDateKey(cursor);
-  while (occurrenceDate <= todayKey) {
-    cursor = addIntervalToUtcDate(cursor, entry.repeatInterval, entry.repeatUnit);
-    occurrenceDate = formatUtcDateKey(cursor);
-  }
-
-  return entry.endDate && occurrenceDate > entry.endDate ? null : occurrenceDate;
 }
 
 function normalizeCategoryList(
@@ -367,13 +396,36 @@ function validateEntryInput(input: CreateEntryInput): CreateEntryInput {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
     throw new Error("Date must use the YYYY-MM-DD format.");
   }
-  if (input.repeatInterval !== null && input.repeatInterval !== undefined) {
-    if (!Number.isInteger(input.repeatInterval) || input.repeatInterval < 1) {
-      throw new Error("Repeat interval must be a whole number greater than zero.");
-    }
-    if (input.repeatUnit !== "days" && input.repeatUnit !== "months") {
-      throw new Error("Repeat unit must be either 'days' or 'months'.");
-    }
+
+  return {
+    ...input,
+    category,
+    subcategory,
+    description: input.description?.trim() || null,
+  };
+}
+
+function validateRecurringEntryInput(
+  input: CreateRecurringEntryInput
+): CreateRecurringEntryInput {
+  const category = input.category.trim();
+  const subcategory = input.subcategory.trim();
+  if (!category) throw new Error("Category is required.");
+  if (!subcategory) throw new Error("Subcategory is required.");
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+    throw new Error("Amount must be greater than zero.");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) {
+    throw new Error("Start date must use the YYYY-MM-DD format.");
+  }
+  if (!Number.isInteger(input.repeatInterval) || input.repeatInterval < 1) {
+    throw new Error("Repeat interval must be a whole number greater than zero.");
+  }
+  if (input.repeatUnit !== "days" && input.repeatUnit !== "months") {
+    throw new Error("Repeat unit must be either 'days' or 'months'.");
+  }
+  if (input.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.endDate)) {
+    throw new Error("End date must use the YYYY-MM-DD format.");
   }
 
   return {
@@ -381,8 +433,6 @@ function validateEntryInput(input: CreateEntryInput): CreateEntryInput {
     category,
     subcategory,
     description: input.description?.trim() || null,
-    repeatInterval: input.repeatInterval ?? null,
-    repeatUnit: input.repeatInterval ? (input.repeatUnit ?? "days") : null,
     endDate: input.endDate ?? null,
   };
 }
