@@ -38,4 +38,26 @@
     - categories
         - id, expense categories, revenue categories
     - created a temporary script to port all the google sheet data into the new user_data row
-- update the store file for the financial tracker to store data and retrieve data from database - IN PROGRESS
+- update the store file for the financial tracker to store data and retrieve data from database - DONE
+- updated the financial tracker metric to use the store properly - DONE
+- create a financial tracker settings page - DONE
+- create subcategories for categories - DONE
+- add the budget settings to the settings page - DONE
+- keep the budgets as their own metric - DONE
+- rename the entry metric to Financial Log and remove the projected-net header - DONE
+- rename the financial tracker metric to the financial log metric - DONE
+- show the description field only for the Other subcategory, on its own row - DONE
+- match the budget and inline-edit dropdown styling to the entry form, including dark-mode visibility - DONE
+- should be able to create budgets for entire categories and subcategories - DONE
+    - it should just list every parent category and the subcategories under the parents indented if possible
+    - other subcategory should not be apart of the list
+- make the description field visible at all times again - DONE
+- show the latest 50 entries in a scrollable region, with older batches and a minimum-50 Show less control - DONE
+- allow the user to update the date for a given entry - DONE
+- show each past recurring occurrence and preserve history when editing or deleting its future schedule - DONE
+- backfill recurring transaction occurrences as dated one-time entries with a dry-run-first script - DONE
+- load financial log entries and budget totals directly from stored entry dates - DONE
+- need to remove all current paycheque entries from db - WAITING
+- we should have a new seperate block of data called recurring_entries? - WAITING
+- I think that we should add a new type in the jsonb table called like recurring_entries. This would be what we are editing when we edit a recurring entry from the entries table and would affect future entries. This way we have a single source of truth that is entirely seperate from the entries - WAITING
+- create the projected-net display as its own metric - WAITING

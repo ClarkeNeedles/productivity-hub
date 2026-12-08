@@ -1,0 +1,134 @@
+"use client";
+
+import { getEntriesInRange, type BudgetPeriod } from "@/stores/financial-tracker-store";
+import { useFinancialTrackerStore } from "@/providers/module-stores-provider";
+
+type DateRange = {
+  start: string;
+  end: string;
+};
+
+function formatDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function getBudgetRange(period: BudgetPeriod): DateRange {
+  const today = new Date();
+
+  if (period === "monthly") {
+    return {
+      start: formatDateKey(new Date(today.getFullYear(), today.getMonth(), 1)),
+      end: formatDateKey(new Date(today.getFullYear(), today.getMonth() + 1, 0)),
+    };
+  }
+
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  return { start: formatDateKey(monday), end: formatDateKey(sunday) };
+}
+
+function formatAmount(amountCents: number): string {
+  return (amountCents / 100).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function FinancialBudgetsMetric() {
+  const entries = useFinancialTrackerStore((state) => state.entries);
+  const budgets = useFinancialTrackerStore((state) => state.budgets);
+
+  return (
+    <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/40">
+      <h2 className="mb-4 text-sm font-bold tracking-wider text-slate-900 uppercase dark:text-white">
+        Budgets
+      </h2>
+
+      {budgets.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          No budgets yet. Add one in financial tracker settings.
+        </p>
+      ) : (
+        <div className="space-y-4">
+          {budgets.map((budget) => {
+            const range = getBudgetRange(budget.period);
+            const datedEntries = getEntriesInRange(entries, range.start, range.end);
+            const spentCents = datedEntries
+              .filter(
+                (entry) =>
+                  entry.type === "expense" &&
+                  entry.category.toLowerCase() === budget.category.toLowerCase() &&
+                  (!budget.subcategory ||
+                    entry.subcategory.toLowerCase() === budget.subcategory.toLowerCase()) &&
+                  !entry.isProjected
+              )
+              .reduce((sum, entry) => sum + entry.amountCents, 0);
+            const percentUsed = Math.round((spentCents / budget.limitCents) * 100);
+            const progressWidth = Math.min(100, Math.max(0, percentUsed));
+            const isOverBudget = percentUsed >= 100;
+            const isNearLimit = percentUsed >= 85;
+
+            return (
+              <article
+                key={budget.id}
+                className="rounded-xl border border-slate-100 p-4 dark:border-slate-800/80"
+              >
+                <div className="mb-2 flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold text-slate-900 dark:text-slate-100">
+                      {budget.category}
+                      {budget.subcategory ? ` · ${budget.subcategory}` : ""}
+                    </h3>
+                    <p className="text-xs text-slate-500 capitalize dark:text-slate-400">
+                      {budget.period} {budget.subcategory ? "subcategory" : "category"} budget
+                    </p>
+                  </div>
+                  <p
+                    className={`text-xs font-semibold tabular-nums ${
+                      isOverBudget
+                        ? "text-red-600 dark:text-red-400"
+                        : isNearLimit
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-slate-600 dark:text-slate-300"
+                    }`}
+                  >
+                    ${formatAmount(spentCents)} / ${formatAmount(budget.limitCents)}
+                  </p>
+                </div>
+
+                <div
+                  role="progressbar"
+                  aria-label={`${budget.category}${
+                    budget.subcategory ? ` ${budget.subcategory}` : ""
+                  } ${budget.period} budget used`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progressWidth}
+                  className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                >
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      isOverBudget
+                        ? "bg-red-500 dark:bg-red-400"
+                        : isNearLimit
+                          ? "bg-amber-500 dark:bg-amber-400"
+                          : "bg-emerald-500 dark:bg-emerald-400"
+                    }`}
+                    style={{ width: `${progressWidth}%` }}
+                  />
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

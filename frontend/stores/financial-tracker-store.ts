@@ -11,6 +11,7 @@ export type FinancialEntry = {
   type: TransactionType;
   amountCents: number;
   category: string;
+  subcategory: string;
   description: string | null;
   date: string; // YYYY-MM-DD (transaction date or recurring start date)
   repeatInterval: number | null;
@@ -19,20 +20,30 @@ export type FinancialEntry = {
   createdAt: string;
 };
 
+export type FinancialCategory = {
+  name: string;
+  subcategories: string[];
+};
+
 export type FinancialBudget = {
   id: string;
   category: string;
+  subcategory: string | null;
   limitCents: number;
   period: BudgetPeriod;
 };
 
 export type FinancialCategories = {
-  expense: string[];
-  revenue: string[];
+  expense: FinancialCategory[];
+  revenue: FinancialCategory[];
 };
 
-export type ProjectedOccurrence = FinancialEntry & {
+type ProjectedOccurrence = FinancialEntry & {
   occurrenceDate: string;
+  isProjected: boolean;
+};
+
+export type DatedFinancialEntry = FinancialEntry & {
   isProjected: boolean;
 };
 
@@ -40,6 +51,7 @@ export type CreateEntryInput = {
   type: TransactionType;
   amountCents: number;
   category: string;
+  subcategory: string;
   description?: string | null;
   date: string;
   repeatInterval?: number | null;
@@ -52,6 +64,7 @@ export type UpdateEntryInput = Partial<CreateEntryInput>;
 export type UpsertBudgetInput = {
   id?: string;
   category: string;
+  subcategory?: string | null;
   limitCents: number;
   period: BudgetPeriod;
 };
@@ -73,6 +86,16 @@ export interface FinancialTrackerActions {
   deleteBudget: (budgetId: string) => Promise<void>;
   addCategory: (type: TransactionType, categoryName: string) => Promise<void>;
   removeCategory: (type: TransactionType, categoryName: string) => Promise<void>;
+  addSubcategory: (
+    type: TransactionType,
+    categoryName: string,
+    subcategoryName: string
+  ) => Promise<void>;
+  removeSubcategory: (
+    type: TransactionType,
+    categoryName: string,
+    subcategoryName: string
+  ) => Promise<void>;
 }
 
 export type FinancialTrackerStore = FinancialTrackerStateProps & FinancialTrackerActions;
@@ -83,9 +106,29 @@ type PersistedFinancialState = {
   categories: FinancialCategories;
 };
 
+type StoredFinancialEntry = Omit<FinancialEntry, "subcategory"> & {
+  subcategory?: string;
+};
+
+type StoredFinancialBudget = Omit<FinancialBudget, "subcategory"> & {
+  subcategory?: string | null;
+};
+
 const DEFAULT_CATEGORIES: FinancialCategories = {
-  expense: ["Rent", "Utilities", "Food", "Personal Care", "Gifts", "Clothes", "Travel", "Miscellaneous"],
-  revenue: ["Paycheque", "Other"],
+  expense: [
+    "Rent",
+    "Utilities",
+    "Food",
+    "Personal Care",
+    "Gifts",
+    "Clothes",
+    "Travel",
+    "Miscellaneous",
+  ].map((name) => ({ name, subcategories: ["Other"] })),
+  revenue: ["Paycheque", "Other"].map((name) => ({
+    name,
+    subcategories: ["Other"],
+  })),
 };
 
 const supabase = createClient();
@@ -122,17 +165,15 @@ function addIntervalToUtcDate(date: Date, interval: number, unit: RecurrenceUnit
 }
 
 /**
- * Expands all one-time entries and recurring rules into concrete occurrences
- * inside [startDateKey, endDateKey] inclusive.
+ * Materializes past occurrences when a recurring rule is edited or deleted.
  */
-export function getOccurrencesInRange(
+function getRecurringOccurrencesInRange(
   entries: FinancialEntry[],
   startDateKey: string,
   endDateKey: string
 ): ProjectedOccurrence[] {
   const todayKey = getLocalDateKey();
   const rangeStart = getDateFromKey(startDateKey);
-  const rangeEnd = getDateFromKey(endDateKey);
   const occurrences: ProjectedOccurrence[] = [];
 
   for (const entry of entries) {
@@ -149,8 +190,7 @@ export function getOccurrencesInRange(
     }
 
     // Recurring entry
-    const ruleEndKey =
-      entry.endDate && entry.endDate < endDateKey ? entry.endDate : endDateKey;
+    const ruleEndKey = entry.endDate && entry.endDate < endDateKey ? entry.endDate : endDateKey;
     const ruleEnd = getDateFromKey(ruleEndKey);
 
     let cursor = getDateFromKey(entry.date);
@@ -172,9 +212,155 @@ export function getOccurrencesInRange(
   return occurrences.sort((a, b) => b.occurrenceDate.localeCompare(a.occurrenceDate));
 }
 
+export function getEntriesInRange(
+  entries: FinancialEntry[],
+  startDateKey: string,
+  endDateKey: string
+): DatedFinancialEntry[] {
+  const todayKey = getLocalDateKey();
+  return entries
+    .filter((entry) => entry.date >= startDateKey && entry.date <= endDateKey)
+    .map((entry) => ({ ...entry, isProjected: entry.date > todayKey }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function getOccurredRecurringEntries(entry: FinancialEntry, todayKey: string): FinancialEntry[] {
+  if (!entry.repeatInterval || !entry.repeatUnit) return [];
+
+  return getRecurringOccurrencesInRange([entry], entry.date, todayKey).map((occurrence) => ({
+    ...entry,
+    id: crypto.randomUUID(),
+    date: occurrence.occurrenceDate,
+    repeatInterval: null,
+    repeatUnit: null,
+    endDate: null,
+  }));
+}
+
+function getNextOccurrenceDate(entry: FinancialEntry, todayKey: string): string | null {
+  if (!entry.repeatInterval || !entry.repeatUnit) return null;
+
+  let cursor = getDateFromKey(entry.date);
+  let occurrenceDate = formatUtcDateKey(cursor);
+  while (occurrenceDate <= todayKey) {
+    cursor = addIntervalToUtcDate(cursor, entry.repeatInterval, entry.repeatUnit);
+    occurrenceDate = formatUtcDateKey(cursor);
+  }
+
+  return entry.endDate && occurrenceDate > entry.endDate ? null : occurrenceDate;
+}
+
+function normalizeCategoryList(
+  savedCategories: unknown,
+  defaults: FinancialCategory[]
+): FinancialCategory[] {
+  if (!Array.isArray(savedCategories)) {
+    return defaults.map((category) => ({
+      ...category,
+      subcategories: [...category.subcategories],
+    }));
+  }
+
+  return savedCategories.flatMap((savedCategory): FinancialCategory[] => {
+    if (typeof savedCategory === "string") {
+      const name = savedCategory.trim();
+      return name ? [{ name, subcategories: ["Other"] }] : [];
+    }
+
+    if (typeof savedCategory !== "object" || savedCategory === null) return [];
+
+    const category = savedCategory as Record<string, unknown>;
+    if (typeof category.name !== "string" || !category.name.trim()) return [];
+
+    const subcategories = Array.isArray(category.subcategories)
+      ? category.subcategories.filter(
+          (subcategory): subcategory is string =>
+            typeof subcategory === "string" && Boolean(subcategory.trim())
+        )
+      : [];
+    const uniqueSubcategories = subcategories
+      .map((subcategory) => subcategory.trim())
+      .filter(
+        (subcategory, index, list) =>
+          list.findIndex((item) => item.toLowerCase() === subcategory.toLowerCase()) === index
+      );
+    const otherSubcategory = uniqueSubcategories.find(
+      (subcategory) => subcategory.toLowerCase() === "other"
+    );
+
+    return [
+      {
+        name: category.name.trim(),
+        subcategories: [
+          otherSubcategory ?? "Other",
+          ...uniqueSubcategories.filter((subcategory) => subcategory !== otherSubcategory),
+        ],
+      },
+    ];
+  });
+}
+
+function normalizeFinancialCategories(savedCategories: unknown): FinancialCategories {
+  if (typeof savedCategories !== "object" || savedCategories === null) {
+    return {
+      expense: normalizeCategoryList(undefined, DEFAULT_CATEGORIES.expense),
+      revenue: normalizeCategoryList(undefined, DEFAULT_CATEGORIES.revenue),
+    };
+  }
+
+  const categories = savedCategories as Record<string, unknown>;
+  return {
+    expense: normalizeCategoryList(categories.expense, DEFAULT_CATEGORIES.expense),
+    revenue: normalizeCategoryList(categories.revenue, DEFAULT_CATEGORIES.revenue),
+  };
+}
+
+function ensureEntryCategories(
+  categories: FinancialCategories,
+  entries: FinancialEntry[]
+): FinancialCategories {
+  const normalized: FinancialCategories = {
+    expense: categories.expense.map((category) => ({
+      ...category,
+      subcategories: [...category.subcategories],
+    })),
+    revenue: categories.revenue.map((category) => ({
+      ...category,
+      subcategories: [...category.subcategories],
+    })),
+  };
+
+  entries.forEach((entry) => {
+    const category = normalized[entry.type].find(
+      (item) => item.name.toLowerCase() === entry.category.toLowerCase()
+    );
+    if (!category) {
+      const subcategories =
+        entry.subcategory.toLowerCase() === "other" ? ["Other"] : ["Other", entry.subcategory];
+      normalized[entry.type].push({
+        name: entry.category,
+        subcategories,
+      });
+      return;
+    }
+
+    if (
+      !category.subcategories.some(
+        (subcategory) => subcategory.toLowerCase() === entry.subcategory.toLowerCase()
+      )
+    ) {
+      category.subcategories.push(entry.subcategory);
+    }
+  });
+
+  return normalized;
+}
+
 function validateEntryInput(input: CreateEntryInput): CreateEntryInput {
   const category = input.category.trim();
+  const subcategory = input.subcategory.trim();
   if (!category) throw new Error("Category is required.");
+  if (!subcategory) throw new Error("Subcategory is required.");
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
     throw new Error("Amount must be greater than zero.");
   }
@@ -193,6 +379,7 @@ function validateEntryInput(input: CreateEntryInput): CreateEntryInput {
   return {
     ...input,
     category,
+    subcategory,
     description: input.description?.trim() || null,
     repeatInterval: input.repeatInterval ?? null,
     repeatUnit: input.repeatInterval ? (input.repeatUnit ?? "days") : null,
@@ -200,10 +387,26 @@ function validateEntryInput(input: CreateEntryInput): CreateEntryInput {
   };
 }
 
-async function persistFinancialState(
-  userId: string | null,
-  state: PersistedFinancialState
-) {
+function validateEntryCategory(
+  categories: FinancialCategories,
+  type: TransactionType,
+  categoryName: string,
+  subcategoryName: string
+): void {
+  const category = categories[type].find(
+    (item) => item.name.toLowerCase() === categoryName.toLowerCase()
+  );
+  if (!category) throw new Error("Category could not be found.");
+  if (
+    !category.subcategories.some(
+      (subcategory) => subcategory.toLowerCase() === subcategoryName.toLowerCase()
+    )
+  ) {
+    throw new Error("Subcategory could not be found in this category.");
+  }
+}
+
+async function persistFinancialState(userId: string | null, state: PersistedFinancialState) {
   if (!userId) return;
 
   const { error } = await supabase.from("user_module_data").upsert(
@@ -251,17 +454,47 @@ export const createFinancialTrackerStore = (
       try {
         const parsed = (
           typeof data.state === "string" ? JSON.parse(data.state) : data.state
-        ) as Partial<PersistedFinancialState>;
+        ) as Partial<Omit<PersistedFinancialState, "entries" | "budgets" | "categories">> & {
+          entries?: StoredFinancialEntry[];
+          categories?: unknown;
+          budgets?: StoredFinancialBudget[];
+        };
+        const entries = (parsed.entries ?? []).map((entry) => ({
+          ...entry,
+          subcategory: entry.subcategory?.trim() || "Other",
+        }));
+        const budgets = (parsed.budgets ?? []).map((budget) => ({
+          ...budget,
+          subcategory: budget.subcategory?.trim() || null,
+        }));
+        const categories = ensureEntryCategories(
+          normalizeFinancialCategories(parsed.categories),
+          entries
+        );
+        const needsMigration =
+          JSON.stringify(entries) !== JSON.stringify(parsed.entries ?? []) ||
+          JSON.stringify(budgets) !== JSON.stringify(parsed.budgets ?? []) ||
+          JSON.stringify(categories) !== JSON.stringify(parsed.categories);
 
         set({
-          entries: parsed.entries ?? [],
-          budgets: parsed.budgets ?? [],
-          categories: {
-            expense: parsed.categories?.expense ?? DEFAULT_CATEGORIES.expense,
-            revenue: parsed.categories?.revenue ?? DEFAULT_CATEGORIES.revenue,
-          },
+          entries,
+          budgets,
+          categories,
           error: null,
         });
+
+        if (needsMigration) {
+          try {
+            await persistFinancialState(userId, { entries, budgets, categories });
+          } catch (error) {
+            set({
+              error:
+                error instanceof Error
+                  ? `Unable to migrate financial data: ${error.message}`
+                  : "Unable to migrate financial data.",
+            });
+          }
+        }
       } catch {
         set({ error: "Stored financial data is not valid JSON." });
       }
@@ -270,11 +503,18 @@ export const createFinancialTrackerStore = (
     createEntry: async (input) => {
       try {
         const validated = validateEntryInput(input);
+        validateEntryCategory(
+          get().categories,
+          validated.type,
+          validated.category,
+          validated.subcategory
+        );
         const newEntry: FinancialEntry = {
           id: crypto.randomUUID(),
           type: validated.type,
           amountCents: validated.amountCents,
           category: validated.category,
+          subcategory: validated.subcategory,
           description: validated.description ?? null,
           date: validated.date,
           repeatInterval: validated.repeatInterval ?? null,
@@ -305,21 +545,41 @@ export const createFinancialTrackerStore = (
           type: input.type ?? existing.type,
           amountCents: input.amountCents ?? existing.amountCents,
           category: input.category ?? existing.category,
-          description:
-            input.description !== undefined ? input.description : existing.description,
+          subcategory: input.subcategory ?? existing.subcategory,
+          description: input.description !== undefined ? input.description : existing.description,
           date: input.date ?? existing.date,
           repeatInterval:
-            input.repeatInterval !== undefined
-              ? input.repeatInterval
-              : existing.repeatInterval,
-          repeatUnit:
-            input.repeatUnit !== undefined ? input.repeatUnit : existing.repeatUnit,
+            input.repeatInterval !== undefined ? input.repeatInterval : existing.repeatInterval,
+          repeatUnit: input.repeatUnit !== undefined ? input.repeatUnit : existing.repeatUnit,
           endDate: input.endDate !== undefined ? input.endDate : existing.endDate,
         });
-
-        const entries = get().entries.map((entry) =>
-          entry.id === entryId ? { ...entry, ...validated } : entry
+        validateEntryCategory(
+          get().categories,
+          validated.type,
+          validated.category,
+          validated.subcategory
         );
+
+        const currentEntries = get().entries;
+        const entries =
+          existing.repeatInterval && existing.repeatUnit
+            ? (() => {
+                const todayKey = getLocalDateKey();
+                const nextOccurrenceDate = getNextOccurrenceDate(existing, todayKey);
+                if (!nextOccurrenceDate) {
+                  throw new Error("This recurring entry has no future occurrences to update.");
+                }
+
+                const occurredEntries = getOccurredRecurringEntries(existing, todayKey);
+                return currentEntries.flatMap((entry) =>
+                  entry.id === entryId
+                    ? [...occurredEntries, { ...entry, ...validated, date: nextOccurrenceDate }]
+                    : [entry]
+                );
+              })()
+            : currentEntries.map((entry) =>
+                entry.id === entryId ? { ...entry, ...validated } : entry
+              );
 
         set({ entries, error: null });
 
@@ -335,7 +595,13 @@ export const createFinancialTrackerStore = (
 
     deleteEntry: async (entryId) => {
       try {
-        const entries = get().entries.filter((entry) => entry.id !== entryId);
+        const existing = get().entries.find((entry) => entry.id === entryId);
+        const occurredEntries = existing
+          ? getOccurredRecurringEntries(existing, getLocalDateKey())
+          : [];
+        const entries = get().entries.flatMap((entry) =>
+          entry.id === entryId ? occurredEntries : [entry]
+        );
         set({ entries, error: null });
 
         await persistFinancialState(get().userId, {
@@ -351,22 +617,54 @@ export const createFinancialTrackerStore = (
     upsertBudget: async (input) => {
       try {
         const category = input.category.trim();
+        const categorySubcategory = input.subcategory?.trim() || null;
         if (!category) throw new Error("Budget category is required.");
         if (!Number.isInteger(input.limitCents) || input.limitCents <= 0) {
           throw new Error("Budget limit must be greater than zero.");
         }
-
-        const existingIndex = get().budgets.findIndex(
-          (b) =>
-            (input.id && b.id === input.id) ||
-            (b.category.toLowerCase() === category.toLowerCase() && b.period === input.period)
+        const categoryDefinition = get().categories.expense.find(
+          (item) => item.name.toLowerCase() === category.toLowerCase()
         );
+        if (!categoryDefinition) throw new Error("Budget category could not be found.");
+
+        let subcategory: string | null = null;
+        if (categorySubcategory) {
+          subcategory =
+            categoryDefinition.subcategories.find(
+              (item) => item.toLowerCase() === categorySubcategory.toLowerCase()
+            ) ?? null;
+          if (!subcategory) throw new Error("Budget subcategory could not be found.");
+          if (subcategory.toLowerCase() === "other") {
+            throw new Error("Create a category-wide budget to include the Other subcategory.");
+          }
+        }
+
+        const matchesTarget = (budget: FinancialBudget) =>
+          budget.category.toLowerCase() === category.toLowerCase() &&
+          (budget.subcategory?.toLowerCase() ?? null) === (subcategory?.toLowerCase() ?? null) &&
+          budget.period === input.period;
+        if (get().budgets.some((budget) => budget.id !== input.id && matchesTarget(budget))) {
+          throw new Error("A budget already exists for this category, subcategory, and period.");
+        }
+
+        const existingIndex = input.id
+          ? get().budgets.findIndex((budget) => budget.id === input.id)
+          : get().budgets.findIndex(matchesTarget);
+        if (input.id && existingIndex < 0) {
+          throw new Error("Budget could not be found.");
+        }
 
         let budgets: FinancialBudget[];
         if (existingIndex >= 0) {
           budgets = get().budgets.map((b, idx) =>
             idx === existingIndex
-              ? { ...b, category, limitCents: input.limitCents, period: input.period }
+              ? {
+                  ...b,
+                  category,
+                  subcategory,
+                  limitCents: input.limitCents,
+                  period: input.period,
+                }
               : b
           );
         } else {
@@ -375,6 +673,7 @@ export const createFinancialTrackerStore = (
             {
               id: crypto.randomUUID(),
               category,
+              subcategory,
               limitCents: input.limitCents,
               period: input.period,
             },
@@ -414,13 +713,13 @@ export const createFinancialTrackerStore = (
         if (!trimmed) throw new Error("Category name is required.");
 
         const currentList = get().categories[type];
-        if (currentList.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+        if (currentList.some((category) => category.name.toLowerCase() === trimmed.toLowerCase())) {
           return;
         }
 
         const categories: FinancialCategories = {
           ...get().categories,
-          [type]: [...currentList, trimmed],
+          [type]: [...currentList, { name: trimmed, subcategories: ["Other"] }],
         };
 
         set({ categories, error: null });
@@ -437,9 +736,26 @@ export const createFinancialTrackerStore = (
 
     removeCategory: async (type, categoryName) => {
       try {
+        const normalizedName = categoryName.toLowerCase();
+        const exists = get().categories[type].some(
+          (category) => category.name.toLowerCase() === normalizedName
+        );
+        if (!exists) throw new Error("Category could not be found.");
+        if (
+          get().entries.some(
+            (entry) => entry.type === type && entry.category.toLowerCase() === normalizedName
+          ) ||
+          (type === "expense" &&
+            get().budgets.some((budget) => budget.category.toLowerCase() === normalizedName))
+        ) {
+          throw new Error("Reassign or remove entries and budgets before removing this category.");
+        }
+
         const categories: FinancialCategories = {
           ...get().categories,
-          [type]: get().categories[type].filter((c) => c !== categoryName),
+          [type]: get().categories[type].filter(
+            (category) => category.name.toLowerCase() !== normalizedName
+          ),
         };
 
         set({ categories, error: null });
@@ -451,6 +767,108 @@ export const createFinancialTrackerStore = (
         });
       } catch (error) {
         set({ error: error instanceof Error ? error.message : "Unable to remove category." });
+      }
+    },
+
+    addSubcategory: async (type, categoryName, subcategoryName) => {
+      try {
+        const trimmed = subcategoryName.trim();
+        if (!trimmed) throw new Error("Subcategory name is required.");
+
+        const category = get().categories[type].find(
+          (item) => item.name.toLowerCase() === categoryName.toLowerCase()
+        );
+        if (!category) throw new Error("Category could not be found.");
+        if (
+          category.subcategories.some(
+            (subcategory) => subcategory.toLowerCase() === trimmed.toLowerCase()
+          )
+        ) {
+          return;
+        }
+
+        const categories: FinancialCategories = {
+          ...get().categories,
+          [type]: get().categories[type].map((item) =>
+            item.name.toLowerCase() === categoryName.toLowerCase()
+              ? { ...item, subcategories: [...item.subcategories, trimmed] }
+              : item
+          ),
+        };
+
+        set({ categories, error: null });
+        await persistFinancialState(get().userId, {
+          entries: get().entries,
+          budgets: get().budgets,
+          categories,
+        });
+      } catch (error) {
+        set({ error: error instanceof Error ? error.message : "Unable to add subcategory." });
+      }
+    },
+
+    removeSubcategory: async (type, categoryName, subcategoryName) => {
+      try {
+        const normalizedCategory = categoryName.toLowerCase();
+        const normalizedSubcategory = subcategoryName.toLowerCase();
+        if (normalizedSubcategory === "other") {
+          throw new Error("The Other subcategory is required.");
+        }
+
+        const category = get().categories[type].find(
+          (item) => item.name.toLowerCase() === normalizedCategory
+        );
+        if (!category) throw new Error("Category could not be found.");
+        if (
+          !category.subcategories.some(
+            (subcategory) => subcategory.toLowerCase() === normalizedSubcategory
+          )
+        ) {
+          throw new Error("Subcategory could not be found.");
+        }
+        if (
+          get().entries.some(
+            (entry) =>
+              entry.type === type &&
+              entry.category.toLowerCase() === normalizedCategory &&
+              entry.subcategory.toLowerCase() === normalizedSubcategory
+          ) ||
+          (type === "expense" &&
+            get().budgets.some(
+              (budget) =>
+                budget.category.toLowerCase() === normalizedCategory &&
+                budget.subcategory?.toLowerCase() === normalizedSubcategory
+            ))
+        ) {
+          throw new Error(
+            "Reassign or remove entries and budgets before removing this subcategory."
+          );
+        }
+
+        const categories: FinancialCategories = {
+          ...get().categories,
+          [type]: get().categories[type].map((item) =>
+            item.name.toLowerCase() === normalizedCategory
+              ? {
+                  ...item,
+                  subcategories: item.subcategories.filter(
+                    (subcategory) => subcategory.toLowerCase() !== normalizedSubcategory
+                  ),
+                }
+              : item
+          ),
+        };
+
+        set({ categories, error: null });
+        await persistFinancialState(get().userId, {
+          entries: get().entries,
+          budgets: get().budgets,
+          categories,
+        });
+      } catch (error) {
+        set({
+          error: error instanceof Error ? error.message : "Unable to remove subcategory.",
+        });
       }
     },
   }));

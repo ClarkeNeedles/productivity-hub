@@ -9,8 +9,7 @@ import {
 import { CurrentStreakMetric } from "@/components/metrics/current-streak-metric";
 import { BestStreakMetric } from "@/components/metrics/best-streak-metric";
 import { HabitsCompletedMetric } from "@/components/metrics/habits-completed-metric";
-import { WeeklyBudgetMetric } from "@/components/metrics/weekly-budget-metric";
-import { FinancialTrackerMetric } from "@/components/metrics/financial-tracker-metric";
+import { FinancialBudgetsMetric } from "@/components/metrics/financial-budgets-metric";
 // import { Metric } from ...
 
 export const AVAILABLE_METRICS = [
@@ -18,7 +17,8 @@ export const AVAILABLE_METRICS = [
   "best-streak",
   "habits-completed",
   "weekly-budget",
-  "financial-tracker",
+  "financial-log",
+  "financial-budgets",
 ] as const;
 
 // Evaluates to "current-streak" | "best-streak" | etc.
@@ -33,12 +33,18 @@ export const AVAILABLE_MODULE_METRICS = {
     { id: "habits-completed", name: "Habits Completed", renderMetric: HabitsCompletedMetric },
   ],
   [TODO_LIST_MODULE_ID]: [],
-  [FINANCIAL_TRACKER_MODULE_ID]: [],
+  [FINANCIAL_TRACKER_MODULE_ID]: [
+    {
+      id: "financial-budgets",
+      name: "Financial Budgets",
+      renderMetric: FinancialBudgetsMetric,
+    },
+  ],
 } satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;
 
 export const DEFAULT_MODULE_METRICS = {
   [STREAK_COUNTER_MODULE_ID]: ["current-streak", "best-streak"],
   [HABIT_TRACKER_MODULE_ID]: ["habits-completed"],
   [TODO_LIST_MODULE_ID]: [],
-  [FINANCIAL_TRACKER_MODULE_ID]: [],
+  [FINANCIAL_TRACKER_MODULE_ID]: ["financial-budgets"],
 } satisfies Record<ModuleId, MetricId[]>;
