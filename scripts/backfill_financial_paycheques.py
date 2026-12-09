@@ -288,9 +288,7 @@ def build_paycheque_entries(
             "subcategory": subcategory_name,
             "description": None,
             "date": occurrence_date.isoformat(),
-            "repeatInterval": None,
-            "repeatUnit": None,
-            "endDate": None,
+            "recurringEntryId": None,
             "createdAt": created_at,
         }
         for occurrence_date in dates

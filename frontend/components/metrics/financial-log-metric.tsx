@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  CalendarClock,
   Pencil,
   Plus,
   Repeat,
@@ -17,6 +16,7 @@ import {
 import { useFinancialTrackerStore } from "@/providers/module-stores-provider";
 import {
   getLocalDateKey,
+  type RecurringFinancialEntry,
   type RecurrenceUnit,
   type TransactionType,
 } from "@/stores/financial-tracker-store";
@@ -28,11 +28,18 @@ function formatAmount(amountCents: number): string {
   });
 }
 
+function formatRecurrence(entry: RecurringFinancialEntry): string {
+  const unit = entry.repeatUnit === "days" ? "day" : "month";
+  return `Every ${entry.repeatInterval} ${unit}${entry.repeatInterval === 1 ? "" : "s"}`;
+}
+
 export function FinancialLogMetric() {
   const entries = useFinancialTrackerStore((state) => state.entries);
+  const recurringEntries = useFinancialTrackerStore((state) => state.recurringEntries);
   const categories = useFinancialTrackerStore((state) => state.categories);
   const error = useFinancialTrackerStore((state) => state.error);
   const createEntry = useFinancialTrackerStore((state) => state.createEntry);
+  const createRecurringEntry = useFinancialTrackerStore((state) => state.createRecurringEntry);
   const updateEntry = useFinancialTrackerStore((state) => state.updateEntry);
   const deleteEntry = useFinancialTrackerStore((state) => state.deleteEntry);
 
@@ -86,17 +93,25 @@ export function FinancialLogMetric() {
     event.preventDefault();
     const amountCents = Math.round(Number(amount) * 100);
 
-    await createEntry({
+    const entry = {
       type: entryType,
       amountCents,
       category: selectedCategory,
       subcategory: selectedSubcategory,
       description,
-      date,
-      repeatInterval: isRecurring ? Number(repeatInterval) : null,
-      repeatUnit: isRecurring ? repeatUnit : null,
-      endDate: isRecurring ? endDate || null : null,
-    });
+    };
+
+    if (isRecurring) {
+      await createRecurringEntry({
+        ...entry,
+        startDate: date,
+        repeatInterval: Number(repeatInterval),
+        repeatUnit,
+        endDate: endDate || null,
+      });
+    } else {
+      await createEntry({ ...entry, date });
+    }
 
     setAmount("");
     setDescription("");
@@ -122,17 +137,13 @@ export function FinancialLogMetric() {
     setEditingDescription(entry.description ?? "");
   };
 
-  const handleUpdateEntry = async (
-    event: SubmitEvent<HTMLFormElement>,
-    entryId: string,
-    isRecurring: boolean
-  ) => {
+  const handleUpdateEntry = async (event: SubmitEvent<HTMLFormElement>, entryId: string) => {
     event.preventDefault();
     await updateEntry(entryId, {
       amountCents: Math.round(Number(editingAmount) * 100),
       category: editingCategory,
       subcategory: editingSubcategory,
-      ...(!isRecurring ? { date: editingDate } : {}),
+      date: editingDate,
       description: editingDescription,
     });
     setEditingEntryId(null);
@@ -142,7 +153,6 @@ export function FinancialLogMetric() {
   const logEntries = entries.map((entry) => ({
     entry,
     occurrenceDate: entry.date,
-    isRecurringRule: Boolean(entry.repeatInterval && entry.repeatUnit),
   }));
   const sortedEntries = logEntries.sort(
     (a, b) =>
@@ -150,6 +160,7 @@ export function FinancialLogMetric() {
       b.entry.createdAt.localeCompare(a.entry.createdAt)
   );
   const recentEntries = sortedEntries.slice(0, visibleEntryCount);
+  const recurringEntriesById = new Map(recurringEntries.map((entry) => [entry.id, entry]));
 
   return (
     <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/40">
@@ -407,8 +418,10 @@ export function FinancialLogMetric() {
               {recentEntries.map((row) => {
                 const { entry } = row;
                 const entryIsExpense = entry.type === "expense";
-                const recurring = row.isRecurringRule;
-                const rowKey = recurring ? `${entry.id}:${row.occurrenceDate}` : entry.id;
+                const rowKey = entry.id;
+                const recurringEntry = entry.recurringEntryId
+                  ? recurringEntriesById.get(entry.recurringEntryId)
+                  : undefined;
 
                 return (
                   <div
@@ -431,9 +444,15 @@ export function FinancialLogMetric() {
                       </div>
                       {editingEntryId === entry.id && editingRowKey === rowKey ? (
                         <form
-                          onSubmit={(event) => handleUpdateEntry(event, entry.id, recurring)}
+                          onSubmit={(event) => handleUpdateEntry(event, entry.id)}
                           className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2"
                         >
+                          {entry.recurringEntryId && (
+                            <p className="text-xs text-slate-500 sm:col-span-2 dark:text-slate-400">
+                              Changes apply to this occurrence only. Future occurrences use the
+                              recurring schedule.
+                            </p>
+                          )}
                           <label className="sr-only" htmlFor={`entry-amount-${rowKey}`}>
                             Amount
                           </label>
@@ -491,25 +510,17 @@ export function FinancialLogMetric() {
                               </option>
                             ))}
                           </select>
-                          {recurring ? (
-                            <p className="text-xs text-slate-500 sm:col-span-2 dark:text-slate-400">
-                              Changes apply to future occurrences. Past occurrences are kept.
-                            </p>
-                          ) : (
-                            <>
-                              <label className="sr-only" htmlFor={`entry-date-${entry.id}`}>
-                                Date
-                              </label>
-                              <input
-                                id={`entry-date-${entry.id}`}
-                                type="date"
-                                required
-                                value={editingDate}
-                                onChange={(event) => setEditingDate(event.target.value)}
-                                className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                              />
-                            </>
-                          )}
+                          <label className="sr-only" htmlFor={`entry-date-${entry.id}`}>
+                            Date
+                          </label>
+                          <input
+                            id={`entry-date-${entry.id}`}
+                            type="date"
+                            required
+                            value={editingDate}
+                            onChange={(event) => setEditingDate(event.target.value)}
+                            className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          />
                           <div className="space-y-1 sm:col-span-2">
                             <label
                               htmlFor={`entry-description-${entry.id}`}
@@ -552,17 +563,16 @@ export function FinancialLogMetric() {
                             <span className="font-semibold text-slate-900 dark:text-slate-100">
                               {entry.category} · {entry.subcategory || "Other"}
                             </span>
-                            {recurring && (
+                            {entry.recurringEntryId && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                <CalendarClock size={10} aria-hidden="true" />
-                                Every {entry.repeatInterval} {entry.repeatUnit}
+                                <Repeat size={10} aria-hidden="true" />
+                                {recurringEntry ? formatRecurrence(recurringEntry) : "Recurring"}
                               </span>
                             )}
                           </div>
                           <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                             {entry.description ? `${entry.description} · ` : ""}
                             {row.occurrenceDate}
-                            {entry.endDate ? ` · Ends ${entry.endDate}` : ""}
                           </p>
                         </div>
                       )}
@@ -581,11 +591,7 @@ export function FinancialLogMetric() {
                       <button
                         type="button"
                         onClick={() => startEditingEntry(entry.id, rowKey)}
-                        aria-label={
-                          recurring
-                            ? `Edit future ${entry.category} occurrences`
-                            : `Edit ${entry.category} entry`
-                        }
+                        aria-label={`Edit ${entry.category} entry`}
                         className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                       >
                         <Pencil size={15} aria-hidden="true" />
@@ -593,11 +599,7 @@ export function FinancialLogMetric() {
                       <button
                         type="button"
                         onClick={() => deleteEntry(entry.id)}
-                        aria-label={
-                          recurring
-                            ? `Stop future ${entry.category} occurrences and keep past entries`
-                            : `Delete ${entry.category} entry`
-                        }
+                        aria-label={`Delete ${entry.category} entry`}
                         className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
                       >
                         <Trash2 size={15} aria-hidden="true" />

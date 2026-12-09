@@ -7,13 +7,20 @@ import { FINANCIAL_TRACKER_MODULE_ID } from "@/configs/modules-config";
 import { FinancialBudgetsMetric } from "@/components/metrics/financial-budgets-metric";
 import { FinancialLogMetric } from "@/components/metrics/financial-log-metric";
 import { useFinancialTrackerStore } from "@/providers/module-stores-provider";
-import type {
-  BudgetPeriod,
-  FinancialBudget,
-  TransactionType,
+import {
+  type BudgetPeriod,
+  type FinancialBudget,
+  type RecurrenceUnit,
+  type RecurringFinancialEntry,
+  type TransactionType,
 } from "@/stores/financial-tracker-store";
 
 type BudgetTarget = Pick<FinancialBudget, "category" | "subcategory">;
+
+function formatRecurringInterval(entry: RecurringFinancialEntry): string {
+  const unit = entry.repeatUnit === "days" ? "day" : "month";
+  return `Every ${entry.repeatInterval} ${unit}${entry.repeatInterval === 1 ? "" : "s"}`;
+}
 
 function FinancialTrackerPage() {
   return (
@@ -39,12 +46,15 @@ function FinancialTrackerPage() {
 export function FinancialTrackerSettingsPage() {
   const categories = useFinancialTrackerStore((state) => state.categories);
   const entries = useFinancialTrackerStore((state) => state.entries);
+  const recurringEntries = useFinancialTrackerStore((state) => state.recurringEntries);
   const budgets = useFinancialTrackerStore((state) => state.budgets);
   const error = useFinancialTrackerStore((state) => state.error);
   const addCategory = useFinancialTrackerStore((state) => state.addCategory);
   const removeCategory = useFinancialTrackerStore((state) => state.removeCategory);
   const addSubcategory = useFinancialTrackerStore((state) => state.addSubcategory);
   const removeSubcategory = useFinancialTrackerStore((state) => state.removeSubcategory);
+  const updateRecurringEntry = useFinancialTrackerStore((state) => state.updateRecurringEntry);
+  const deleteRecurringEntry = useFinancialTrackerStore((state) => state.deleteRecurringEntry);
   const upsertBudget = useFinancialTrackerStore((state) => state.upsertBudget);
   const deleteBudget = useFinancialTrackerStore((state) => state.deleteBudget);
 
@@ -59,6 +69,27 @@ export function FinancialTrackerSettingsPage() {
   const [budgetPeriod, setBudgetPeriod] = useState<BudgetPeriod>("weekly");
   const [editingBudgetId, setEditingBudgetId] = useState<string | null>(null);
   const [budgetFormError, setBudgetFormError] = useState<string | null>(null);
+  const [recurringType, setRecurringType] = useState<TransactionType>("expense");
+  const [recurringAmount, setRecurringAmount] = useState("");
+  const [recurringCategoryName, setRecurringCategoryName] = useState("");
+  const [recurringSubcategory, setRecurringSubcategory] = useState("Other");
+  const [recurringDescription, setRecurringDescription] = useState("");
+  const [recurringStartDate, setRecurringStartDate] = useState("");
+  const [recurringInterval, setRecurringInterval] = useState("1");
+  const [recurringUnit, setRecurringUnit] = useState<RecurrenceUnit>("days");
+  const [recurringEndDate, setRecurringEndDate] = useState("");
+  const [recurringIsActive, setRecurringIsActive] = useState(true);
+  const [editingRecurringId, setEditingRecurringId] = useState<string | null>(null);
+  const recurringCategory =
+    categories[recurringType].find((item) => item.name === recurringCategoryName) ??
+    categories[recurringType][0];
+  const selectedRecurringCategory = recurringCategory?.name ?? "";
+  const selectedRecurringSubcategory = recurringCategory?.subcategories.includes(
+    recurringSubcategory
+  )
+    ? recurringSubcategory
+    : (recurringCategory?.subcategories[0] ?? "");
+  const visibleRecurringEntries = recurringEntries.filter((entry) => !entry.isDeleted);
   const budgetTargets: BudgetTarget[] = categories.expense.flatMap((category) => [
     { category: category.name, subcategory: null },
     ...category.subcategories
@@ -138,6 +169,52 @@ export function FinancialTrackerSettingsPage() {
     setBudgetLimit((budget.limitCents / 100).toFixed(2));
     setBudgetPeriod(budget.period);
     setBudgetFormError(null);
+  };
+
+  const startEditingRecurringEntry = (entry: RecurringFinancialEntry) => {
+    setEditingRecurringId(entry.id);
+    setRecurringType(entry.type);
+    setRecurringAmount((entry.amountCents / 100).toFixed(2));
+    setRecurringCategoryName(entry.category);
+    setRecurringSubcategory(entry.subcategory);
+    setRecurringDescription(entry.description ?? "");
+    setRecurringStartDate(entry.startDate);
+    setRecurringInterval(String(entry.repeatInterval));
+    setRecurringUnit(entry.repeatUnit);
+    setRecurringEndDate(entry.endDate ?? "");
+    setRecurringIsActive(entry.isActive);
+  };
+
+  const handleRecurringSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingRecurringId || !selectedRecurringCategory || !selectedRecurringSubcategory) return;
+
+    await updateRecurringEntry(editingRecurringId, {
+      type: recurringType,
+      amountCents: Math.round(Number(recurringAmount) * 100),
+      category: selectedRecurringCategory,
+      subcategory: selectedRecurringSubcategory,
+      description: recurringDescription,
+      startDate: recurringStartDate,
+      repeatInterval: Number(recurringInterval),
+      repeatUnit: recurringUnit,
+      endDate: recurringEndDate || null,
+      isActive: recurringIsActive,
+    });
+    setEditingRecurringId(null);
+  };
+
+  const handleDeleteRecurringEntry = async (entry: RecurringFinancialEntry) => {
+    if (
+      !window.confirm(
+        `Delete the recurring schedule for ${entry.category}? Existing entries will be kept and no future occurrences will be created.`
+      )
+    ) {
+      return;
+    }
+
+    await deleteRecurringEntry(entry.id);
+    if (editingRecurringId === entry.id) setEditingRecurringId(null);
   };
 
   const isCategoryInUse = (categoryName: string) =>
@@ -334,6 +411,270 @@ export function FinancialTrackerSettingsPage() {
                 </section>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-5 border-t border-slate-200 pt-6 dark:border-slate-800">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+            Recurring entries
+          </h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Changes to a recurring schedule apply to future occurrences. Entries already in the
+            financial log remain unchanged and can be edited individually there. Deleting a schedule
+            stops future occurrences but retains its details for historical entries.
+          </p>
+        </div>
+
+        {editingRecurringId && (
+          <form
+            onSubmit={handleRecurringSubmit}
+            className="space-y-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/40"
+          >
+            <h3 className="font-semibold text-slate-900 dark:text-white">
+              Edit future occurrences
+            </h3>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label
+                  htmlFor="recurring-settings-type"
+                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  Type
+                </label>
+                <select
+                  id="recurring-settings-type"
+                  value={recurringType}
+                  onChange={(event) => {
+                    const nextType = event.target.value as TransactionType;
+                    setRecurringType(nextType);
+                    setRecurringCategoryName(categories[nextType][0]?.name ?? "");
+                    setRecurringSubcategory("Other");
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="expense">Expense</option>
+                  <option value="revenue">Revenue</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="recurring-settings-amount"
+                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  Amount ($)
+                </label>
+                <input
+                  id="recurring-settings-amount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={recurringAmount}
+                  onChange={(event) => setRecurringAmount(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="recurring-settings-category"
+                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  Category
+                </label>
+                <select
+                  id="recurring-settings-category"
+                  required
+                  value={selectedRecurringCategory}
+                  onChange={(event) => {
+                    setRecurringCategoryName(event.target.value);
+                    setRecurringSubcategory("Other");
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  {categories[recurringType].map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="recurring-settings-subcategory"
+                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  Subcategory
+                </label>
+                <select
+                  id="recurring-settings-subcategory"
+                  required
+                  value={selectedRecurringSubcategory}
+                  onChange={(event) => setRecurringSubcategory(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  {(recurringCategory?.subcategories ?? ["Other"]).map((subcategory) => (
+                    <option key={subcategory} value={subcategory}>
+                      {subcategory}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="recurring-settings-start-date"
+                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  Start date
+                </label>
+                <input
+                  id="recurring-settings-start-date"
+                  type="date"
+                  required
+                  value={recurringStartDate}
+                  onChange={(event) => setRecurringStartDate(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="recurring-settings-interval"
+                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  Repeat every
+                </label>
+                <input
+                  id="recurring-settings-interval"
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={recurringInterval}
+                  onChange={(event) => setRecurringInterval(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="recurring-settings-unit"
+                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  Interval unit
+                </label>
+                <select
+                  id="recurring-settings-unit"
+                  value={recurringUnit}
+                  onChange={(event) => setRecurringUnit(event.target.value as RecurrenceUnit)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="days">Days</option>
+                  <option value="months">Months</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="recurring-settings-end-date"
+                  className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  End date (optional)
+                </label>
+                <input
+                  id="recurring-settings-end-date"
+                  type="date"
+                  value={recurringEndDate}
+                  onChange={(event) => setRecurringEndDate(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div className="flex items-center pt-5">
+                <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={recurringIsActive}
+                    onChange={(event) => setRecurringIsActive(event.target.checked)}
+                    className="accent-blue-600"
+                  />
+                  Schedule active
+                </label>
+              </div>
+              <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
+                <label htmlFor="recurring-settings-description" className="sr-only">
+                  Description (optional)
+                </label>
+                <input
+                  id="recurring-settings-description"
+                  value={recurringDescription}
+                  onChange={(event) => setRecurringDescription(event.target.value)}
+                  placeholder="Description (optional)"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
+                >
+                  <Save size={15} aria-hidden="true" />
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingRecurringId(null)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <X size={15} aria-hidden="true" />
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {visibleRecurringEntries.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            No recurring entries yet. Create one from the Financial Log.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {visibleRecurringEntries.map((entry) => (
+              <div
+                key={entry.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white p-4 dark:border-slate-800/60 dark:bg-slate-900/40"
+              >
+                <div>
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    {entry.category} · {entry.subcategory} · ${(entry.amountCents / 100).toFixed(2)}
+                  </p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {formatRecurringInterval(entry)} · Starts {entry.startDate} ·{" "}
+                    {entry.isActive ? `Next ${entry.nextOccurrenceDate}` : "Inactive"}
+                    {entry.endDate ? ` · Ends ${entry.endDate}` : ""}
+                  </p>
+                  {entry.description && (
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                      {entry.description}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => startEditingRecurringEntry(entry)}
+                    aria-label={`Edit recurring ${entry.category} entry`}
+                    className="rounded-md p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRecurringEntry(entry)}
+                    aria-label={`Delete recurring ${entry.category} entry`}
+                    className="rounded-md p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>

@@ -8,6 +8,7 @@ export type BudgetPeriod = "weekly" | "monthly";
 
 export type FinancialEntry = {
   id: string;
+  recurringEntryId?: string | null;
   type: TransactionType;
   amountCents: number;
   category: string;
@@ -24,12 +25,13 @@ export type RecurringFinancialEntry = {
   category: string;
   subcategory: string;
   description: string | null;
-  startDate: string;          // YYYY-MM-DD
+  startDate: string; // YYYY-MM-DD
   nextOccurrenceDate: string; // YYYY-MM-DD (next date to materialize)
   repeatInterval: number;
   repeatUnit: RecurrenceUnit;
   endDate: string | null;
   isActive: boolean;
+  isDeleted?: boolean;
   createdAt: string;
 };
 
@@ -49,11 +51,6 @@ export type FinancialBudget = {
 export type FinancialCategories = {
   expense: FinancialCategory[];
   revenue: FinancialCategory[];
-};
-
-type ProjectedOccurrence = FinancialEntry & {
-  occurrenceDate: string;
-  isProjected: boolean;
 };
 
 export type DatedFinancialEntry = FinancialEntry & {
@@ -110,10 +107,7 @@ export interface FinancialTrackerActions {
   updateEntry: (entryId: string, input: UpdateEntryInput) => Promise<void>;
   deleteEntry: (entryId: string) => Promise<void>;
   createRecurringEntry: (input: CreateRecurringEntryInput) => Promise<void>;
-  updateRecurringEntry: (
-    recurringId: string,
-    input: UpdateRecurringEntryInput
-  ) => Promise<void>;
+  updateRecurringEntry: (recurringId: string, input: UpdateRecurringEntryInput) => Promise<void>;
   deleteRecurringEntry: (recurringId: string) => Promise<void>;
   processDueRecurringEntries: () => Promise<void>;
   upsertBudget: (input: UpsertBudgetInput) => Promise<void>;
@@ -142,6 +136,11 @@ type PersistedFinancialState = {
 };
 
 type StoredFinancialEntry = Omit<FinancialEntry, "subcategory"> & {
+  subcategory?: string;
+  recurringEntryId?: string | null;
+};
+
+type StoredRecurringFinancialEntry = Omit<RecurringFinancialEntry, "subcategory"> & {
   subcategory?: string;
 };
 
@@ -188,6 +187,12 @@ function formatUtcDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function isValidDateKey(dateKey: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && formatUtcDateKey(getDateFromKey(dateKey)) === dateKey
+  );
+}
+
 function addIntervalToUtcDate(date: Date, interval: number, unit: RecurrenceUnit): Date {
   const next = new Date(date.getTime());
   if (unit === "days") {
@@ -206,25 +211,32 @@ function materializeDueRecurringEntries(
 ): {
   entries: FinancialEntry[];
   recurringEntries: RecurringFinancialEntry[];
-  didMaterialize: boolean;
+  didChange: boolean;
 } {
   const newGeneratedEntries: FinancialEntry[] = [];
-  let didMaterialize = false;
+  let didChange = false;
 
   const updatedRecurringEntries = recurringEntries.map((rule) => {
-    if (!rule.isActive) return rule;
+    if (!rule.isActive || rule.isDeleted) return rule;
 
     let cursorKey = rule.nextOccurrenceDate;
-    let isActive = rule.isActive;
+    let isActive: boolean = rule.isActive;
+
+    if (rule.endDate && cursorKey > rule.endDate) {
+      isActive = false;
+      didChange = true;
+    }
 
     while (cursorKey <= todayKey) {
       if (rule.endDate && cursorKey > rule.endDate) {
         isActive = false;
+        didChange = true;
         break;
       }
 
       newGeneratedEntries.push({
         id: crypto.randomUUID(),
+        recurringEntryId: rule.id,
         type: rule.type,
         amountCents: rule.amountCents,
         category: rule.category,
@@ -234,19 +246,27 @@ function materializeDueRecurringEntries(
         createdAt: new Date().toISOString(),
       });
 
-      didMaterialize = true;
+      didChange = true;
 
-      const nextDate = addIntervalToUtcDate(
-        getDateFromKey(cursorKey),
-        rule.repeatInterval,
-        rule.repeatUnit
+      const nextDate = formatUtcDateKey(
+        addIntervalToUtcDate(getDateFromKey(cursorKey), rule.repeatInterval, rule.repeatUnit)
       );
-      cursorKey = formatUtcDateKey(nextDate);
+      if (!isValidDateKey(nextDate)) {
+        isActive = false;
+        didChange = true;
+        break;
+      }
+      cursorKey = nextDate;
 
       if (rule.endDate && cursorKey > rule.endDate) {
         isActive = false;
+        didChange = true;
         break;
       }
+    }
+
+    if (cursorKey !== rule.nextOccurrenceDate || isActive !== rule.isActive) {
+      didChange = true;
     }
 
     return {
@@ -256,14 +276,14 @@ function materializeDueRecurringEntries(
     };
   });
 
-  if (!didMaterialize) {
-    return { entries, recurringEntries, didMaterialize: false };
+  if (!didChange) {
+    return { entries, recurringEntries, didChange: false };
   }
 
   return {
     entries: [...newGeneratedEntries, ...entries],
     recurringEntries: updatedRecurringEntries,
-    didMaterialize: true,
+    didChange: true,
   };
 }
 
@@ -346,7 +366,8 @@ function normalizeFinancialCategories(savedCategories: unknown): FinancialCatego
 
 function ensureEntryCategories(
   categories: FinancialCategories,
-  entries: FinancialEntry[]
+  entries: FinancialEntry[],
+  recurringEntries: RecurringFinancialEntry[]
 ): FinancialCategories {
   const normalized: FinancialCategories = {
     expense: categories.expense.map((category) => ({
@@ -359,7 +380,7 @@ function ensureEntryCategories(
     })),
   };
 
-  entries.forEach((entry) => {
+  [...entries, ...recurringEntries].forEach((entry) => {
     const category = normalized[entry.type].find(
       (item) => item.name.toLowerCase() === entry.category.toLowerCase()
     );
@@ -393,8 +414,8 @@ function validateEntryInput(input: CreateEntryInput): CreateEntryInput {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
     throw new Error("Amount must be greater than zero.");
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
-    throw new Error("Date must use the YYYY-MM-DD format.");
+  if (!isValidDateKey(input.date)) {
+    throw new Error("Date must be a valid date in YYYY-MM-DD format.");
   }
 
   return {
@@ -405,9 +426,7 @@ function validateEntryInput(input: CreateEntryInput): CreateEntryInput {
   };
 }
 
-function validateRecurringEntryInput(
-  input: CreateRecurringEntryInput
-): CreateRecurringEntryInput {
+function validateRecurringEntryInput(input: CreateRecurringEntryInput): CreateRecurringEntryInput {
   const category = input.category.trim();
   const subcategory = input.subcategory.trim();
   if (!category) throw new Error("Category is required.");
@@ -415,17 +434,26 @@ function validateRecurringEntryInput(
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
     throw new Error("Amount must be greater than zero.");
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) {
-    throw new Error("Start date must use the YYYY-MM-DD format.");
+  if (!isValidDateKey(input.startDate)) {
+    throw new Error("Start date must be a valid date in YYYY-MM-DD format.");
   }
-  if (!Number.isInteger(input.repeatInterval) || input.repeatInterval < 1) {
+  if (!Number.isSafeInteger(input.repeatInterval) || input.repeatInterval < 1) {
     throw new Error("Repeat interval must be a whole number greater than zero.");
   }
   if (input.repeatUnit !== "days" && input.repeatUnit !== "months") {
     throw new Error("Repeat unit must be either 'days' or 'months'.");
   }
-  if (input.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.endDate)) {
-    throw new Error("End date must use the YYYY-MM-DD format.");
+  const firstNextDate = formatUtcDateKey(
+    addIntervalToUtcDate(getDateFromKey(input.startDate), input.repeatInterval, input.repeatUnit)
+  );
+  if (!isValidDateKey(firstNextDate)) {
+    throw new Error("Repeat interval is outside the supported date range.");
+  }
+  if (input.endDate && !isValidDateKey(input.endDate)) {
+    throw new Error("End date must be a valid date in YYYY-MM-DD format.");
+  }
+  if (input.endDate && input.endDate < input.startDate) {
+    throw new Error("End date must be on or after the start date.");
   }
 
   return {
@@ -435,6 +463,25 @@ function validateRecurringEntryInput(
     description: input.description?.trim() || null,
     endDate: input.endDate ?? null,
   };
+}
+
+function getFirstFutureOccurrenceDate(
+  startDate: string,
+  repeatInterval: number,
+  repeatUnit: RecurrenceUnit,
+  todayKey: string
+): string {
+  let cursor = getDateFromKey(startDate);
+  let occurrenceDate = formatUtcDateKey(cursor);
+  while (occurrenceDate <= todayKey) {
+    cursor = addIntervalToUtcDate(cursor, repeatInterval, repeatUnit);
+    occurrenceDate = formatUtcDateKey(cursor);
+    if (!isValidDateKey(occurrenceDate)) {
+      throw new Error("The recurring schedule produces a date outside the supported range.");
+    }
+  }
+
+  return occurrenceDate;
 }
 
 function validateEntryCategory(
@@ -478,6 +525,7 @@ export const createFinancialTrackerStore = (
   return createStore<FinancialTrackerStore>((set, get) => ({
     userId: null,
     entries: [],
+    recurringEntries: [],
     budgets: [],
     categories: DEFAULT_CATEGORIES,
     error: null,
@@ -506,10 +554,15 @@ export const createFinancialTrackerStore = (
           typeof data.state === "string" ? JSON.parse(data.state) : data.state
         ) as Partial<Omit<PersistedFinancialState, "entries" | "budgets" | "categories">> & {
           entries?: StoredFinancialEntry[];
+          recurring_entries?: StoredRecurringFinancialEntry[];
           categories?: unknown;
           budgets?: StoredFinancialBudget[];
         };
         const entries = (parsed.entries ?? []).map((entry) => ({
+          ...entry,
+          subcategory: entry.subcategory?.trim() || "Other",
+        }));
+        const recurringEntries = (parsed.recurring_entries ?? []).map((entry) => ({
           ...entry,
           subcategory: entry.subcategory?.trim() || "Other",
         }));
@@ -519,15 +572,18 @@ export const createFinancialTrackerStore = (
         }));
         const categories = ensureEntryCategories(
           normalizeFinancialCategories(parsed.categories),
-          entries
+          entries,
+          recurringEntries
         );
         const needsMigration =
           JSON.stringify(entries) !== JSON.stringify(parsed.entries ?? []) ||
+          JSON.stringify(recurringEntries) !== JSON.stringify(parsed.recurring_entries ?? []) ||
           JSON.stringify(budgets) !== JSON.stringify(parsed.budgets ?? []) ||
           JSON.stringify(categories) !== JSON.stringify(parsed.categories);
 
         set({
           entries,
+          recurringEntries,
           budgets,
           categories,
           error: null,
@@ -535,7 +591,12 @@ export const createFinancialTrackerStore = (
 
         if (needsMigration) {
           try {
-            await persistFinancialState(userId, { entries, budgets, categories });
+            await persistFinancialState(userId, {
+              entries,
+              recurring_entries: recurringEntries,
+              budgets,
+              categories,
+            });
           } catch (error) {
             set({
               error:
@@ -543,8 +604,11 @@ export const createFinancialTrackerStore = (
                   ? `Unable to migrate financial data: ${error.message}`
                   : "Unable to migrate financial data.",
             });
+            return;
           }
         }
+
+        await get().processDueRecurringEntries();
       } catch {
         set({ error: "Stored financial data is not valid JSON." });
       }
@@ -561,15 +625,13 @@ export const createFinancialTrackerStore = (
         );
         const newEntry: FinancialEntry = {
           id: crypto.randomUUID(),
+          recurringEntryId: null,
           type: validated.type,
           amountCents: validated.amountCents,
           category: validated.category,
           subcategory: validated.subcategory,
           description: validated.description ?? null,
           date: validated.date,
-          repeatInterval: validated.repeatInterval ?? null,
-          repeatUnit: validated.repeatUnit ?? null,
-          endDate: validated.endDate ?? null,
           createdAt: new Date().toISOString(),
         };
 
@@ -578,6 +640,7 @@ export const createFinancialTrackerStore = (
 
         await persistFinancialState(get().userId, {
           entries,
+          recurring_entries: get().recurringEntries,
           budgets: get().budgets,
           categories: get().categories,
         });
@@ -598,10 +661,6 @@ export const createFinancialTrackerStore = (
           subcategory: input.subcategory ?? existing.subcategory,
           description: input.description !== undefined ? input.description : existing.description,
           date: input.date ?? existing.date,
-          repeatInterval:
-            input.repeatInterval !== undefined ? input.repeatInterval : existing.repeatInterval,
-          repeatUnit: input.repeatUnit !== undefined ? input.repeatUnit : existing.repeatUnit,
-          endDate: input.endDate !== undefined ? input.endDate : existing.endDate,
         });
         validateEntryCategory(
           get().categories,
@@ -610,31 +669,15 @@ export const createFinancialTrackerStore = (
           validated.subcategory
         );
 
-        const currentEntries = get().entries;
-        const entries =
-          existing.repeatInterval && existing.repeatUnit
-            ? (() => {
-                const todayKey = getLocalDateKey();
-                const nextOccurrenceDate = getNextOccurrenceDate(existing, todayKey);
-                if (!nextOccurrenceDate) {
-                  throw new Error("This recurring entry has no future occurrences to update.");
-                }
-
-                const occurredEntries = getOccurredRecurringEntries(existing, todayKey);
-                return currentEntries.flatMap((entry) =>
-                  entry.id === entryId
-                    ? [...occurredEntries, { ...entry, ...validated, date: nextOccurrenceDate }]
-                    : [entry]
-                );
-              })()
-            : currentEntries.map((entry) =>
-                entry.id === entryId ? { ...entry, ...validated } : entry
-              );
+        const entries = get().entries.map((entry) =>
+          entry.id === entryId ? { ...entry, ...validated } : entry
+        );
 
         set({ entries, error: null });
 
         await persistFinancialState(get().userId, {
           entries,
+          recurring_entries: get().recurringEntries,
           budgets: get().budgets,
           categories: get().categories,
         });
@@ -645,22 +688,194 @@ export const createFinancialTrackerStore = (
 
     deleteEntry: async (entryId) => {
       try {
-        const existing = get().entries.find((entry) => entry.id === entryId);
-        const occurredEntries = existing
-          ? getOccurredRecurringEntries(existing, getLocalDateKey())
-          : [];
-        const entries = get().entries.flatMap((entry) =>
-          entry.id === entryId ? occurredEntries : [entry]
-        );
+        const entries = get().entries.filter((entry) => entry.id !== entryId);
         set({ entries, error: null });
 
         await persistFinancialState(get().userId, {
           entries,
+          recurring_entries: get().recurringEntries,
           budgets: get().budgets,
           categories: get().categories,
         });
       } catch (error) {
         set({ error: error instanceof Error ? error.message : "Unable to delete entry." });
+      }
+    },
+
+    createRecurringEntry: async (input) => {
+      try {
+        const validated = validateRecurringEntryInput(input);
+        validateEntryCategory(
+          get().categories,
+          validated.type,
+          validated.category,
+          validated.subcategory
+        );
+
+        const recurringEntry: RecurringFinancialEntry = {
+          id: crypto.randomUUID(),
+          type: validated.type,
+          amountCents: validated.amountCents,
+          category: validated.category,
+          subcategory: validated.subcategory,
+          description: validated.description ?? null,
+          startDate: validated.startDate,
+          nextOccurrenceDate: validated.startDate,
+          repeatInterval: validated.repeatInterval,
+          repeatUnit: validated.repeatUnit,
+          endDate: validated.endDate ?? null,
+          isActive: true,
+          isDeleted: false,
+          createdAt: new Date().toISOString(),
+        };
+        const recurringEntries = [recurringEntry, ...get().recurringEntries];
+        set({ recurringEntries, error: null });
+
+        await persistFinancialState(get().userId, {
+          entries: get().entries,
+          recurring_entries: recurringEntries,
+          budgets: get().budgets,
+          categories: get().categories,
+        });
+        await get().processDueRecurringEntries();
+      } catch (error) {
+        set({
+          error: error instanceof Error ? error.message : "Unable to create recurring entry.",
+        });
+      }
+    },
+
+    updateRecurringEntry: async (recurringId, input) => {
+      try {
+        const todayKey = getLocalDateKey();
+        const materialized = materializeDueRecurringEntries(
+          get().entries,
+          get().recurringEntries,
+          todayKey
+        );
+        const existing = materialized.recurringEntries.find((entry) => entry.id === recurringId);
+        if (!existing) throw new Error("Recurring entry could not be found.");
+        if (existing.isDeleted) throw new Error("Deleted recurring entries cannot be edited.");
+
+        const validated = validateRecurringEntryInput({
+          type: input.type ?? existing.type,
+          amountCents: input.amountCents ?? existing.amountCents,
+          category: input.category ?? existing.category,
+          subcategory: input.subcategory ?? existing.subcategory,
+          description: input.description !== undefined ? input.description : existing.description,
+          startDate: input.startDate ?? existing.startDate,
+          repeatInterval: input.repeatInterval ?? existing.repeatInterval,
+          repeatUnit: input.repeatUnit ?? existing.repeatUnit,
+          endDate: input.endDate !== undefined ? input.endDate : existing.endDate,
+        });
+        validateEntryCategory(
+          get().categories,
+          validated.type,
+          validated.category,
+          validated.subcategory
+        );
+
+        const scheduleChanged =
+          validated.startDate !== existing.startDate ||
+          validated.repeatInterval !== existing.repeatInterval ||
+          validated.repeatUnit !== existing.repeatUnit;
+        const reactivating = input.isActive === true && !existing.isActive;
+        const nextOccurrenceDate =
+          scheduleChanged || reactivating
+            ? getFirstFutureOccurrenceDate(
+                validated.startDate,
+                validated.repeatInterval,
+                validated.repeatUnit,
+                todayKey
+              )
+            : existing.nextOccurrenceDate;
+        const isActive = input.isActive ?? existing.isActive;
+        const updatedEntry: RecurringFinancialEntry = {
+          ...existing,
+          ...validated,
+          nextOccurrenceDate,
+          isActive: isActive && (!validated.endDate || nextOccurrenceDate <= validated.endDate),
+        };
+        const recurringEntries = materialized.recurringEntries.map((entry) =>
+          entry.id === recurringId ? updatedEntry : entry
+        );
+
+        set({
+          entries: materialized.entries,
+          recurringEntries,
+          error: null,
+        });
+        await persistFinancialState(get().userId, {
+          entries: materialized.entries,
+          recurring_entries: recurringEntries,
+          budgets: get().budgets,
+          categories: get().categories,
+        });
+      } catch (error) {
+        set({
+          error: error instanceof Error ? error.message : "Unable to update recurring entry.",
+        });
+      }
+    },
+
+    deleteRecurringEntry: async (recurringId) => {
+      try {
+        const materialized = materializeDueRecurringEntries(
+          get().entries,
+          get().recurringEntries,
+          getLocalDateKey()
+        );
+        const existing = materialized.recurringEntries.find((entry) => entry.id === recurringId);
+        if (!existing || existing.isDeleted) {
+          throw new Error("Recurring entry could not be found.");
+        }
+
+        const recurringEntries = materialized.recurringEntries.map((entry) =>
+          entry.id === recurringId ? { ...entry, isActive: false, isDeleted: true } : entry
+        );
+        set({
+          entries: materialized.entries,
+          recurringEntries,
+          error: null,
+        });
+        await persistFinancialState(get().userId, {
+          entries: materialized.entries,
+          recurring_entries: recurringEntries,
+          budgets: get().budgets,
+          categories: get().categories,
+        });
+      } catch (error) {
+        set({
+          error: error instanceof Error ? error.message : "Unable to delete recurring entry.",
+        });
+      }
+    },
+
+    processDueRecurringEntries: async () => {
+      try {
+        const materialized = materializeDueRecurringEntries(
+          get().entries,
+          get().recurringEntries,
+          getLocalDateKey()
+        );
+        if (!materialized.didChange) return;
+
+        set({
+          entries: materialized.entries,
+          recurringEntries: materialized.recurringEntries,
+          error: null,
+        });
+        await persistFinancialState(get().userId, {
+          entries: materialized.entries,
+          recurring_entries: materialized.recurringEntries,
+          budgets: get().budgets,
+          categories: get().categories,
+        });
+      } catch (error) {
+        set({
+          error:
+            error instanceof Error ? error.message : "Unable to process due recurring entries.",
+        });
       }
     },
 
@@ -734,6 +949,7 @@ export const createFinancialTrackerStore = (
 
         await persistFinancialState(get().userId, {
           entries: get().entries,
+          recurring_entries: get().recurringEntries,
           budgets,
           categories: get().categories,
         });
@@ -749,6 +965,7 @@ export const createFinancialTrackerStore = (
 
         await persistFinancialState(get().userId, {
           entries: get().entries,
+          recurring_entries: get().recurringEntries,
           budgets,
           categories: get().categories,
         });
@@ -776,6 +993,7 @@ export const createFinancialTrackerStore = (
 
         await persistFinancialState(get().userId, {
           entries: get().entries,
+          recurring_entries: get().recurringEntries,
           budgets: get().budgets,
           categories,
         });
@@ -795,6 +1013,9 @@ export const createFinancialTrackerStore = (
           get().entries.some(
             (entry) => entry.type === type && entry.category.toLowerCase() === normalizedName
           ) ||
+          get().recurringEntries.some(
+            (entry) => entry.type === type && entry.category.toLowerCase() === normalizedName
+          ) ||
           (type === "expense" &&
             get().budgets.some((budget) => budget.category.toLowerCase() === normalizedName))
         ) {
@@ -812,6 +1033,7 @@ export const createFinancialTrackerStore = (
 
         await persistFinancialState(get().userId, {
           entries: get().entries,
+          recurring_entries: get().recurringEntries,
           budgets: get().budgets,
           categories,
         });
@@ -849,6 +1071,7 @@ export const createFinancialTrackerStore = (
         set({ categories, error: null });
         await persistFinancialState(get().userId, {
           entries: get().entries,
+          recurring_entries: get().recurringEntries,
           budgets: get().budgets,
           categories,
         });
@@ -883,6 +1106,12 @@ export const createFinancialTrackerStore = (
               entry.category.toLowerCase() === normalizedCategory &&
               entry.subcategory.toLowerCase() === normalizedSubcategory
           ) ||
+          get().recurringEntries.some(
+            (entry) =>
+              entry.type === type &&
+              entry.category.toLowerCase() === normalizedCategory &&
+              entry.subcategory.toLowerCase() === normalizedSubcategory
+          ) ||
           (type === "expense" &&
             get().budgets.some(
               (budget) =>
@@ -912,6 +1141,7 @@ export const createFinancialTrackerStore = (
         set({ categories, error: null });
         await persistFinancialState(get().userId, {
           entries: get().entries,
+          recurring_entries: get().recurringEntries,
           budgets: get().budgets,
           categories,
         });
