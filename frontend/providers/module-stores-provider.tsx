@@ -9,6 +9,7 @@ import { createModulesStore, type ModulesStore } from "@/stores/modules-store";
 import { createMetricsStore, type MetricsStore } from "@/stores/metrics-store";
 import { createHabitTrackerStore, type HabitTrackerStore } from "@/stores/habit-tracker-store";
 import { createFinancialTrackerStore, type FinancialTrackerStore } from "@/stores/financial-tracker-store";
+import { createLifeScoreStore, type LifeScoreStore } from "@/stores/life-score-store";
 
 interface ModuleStores {
   streakStore: ReturnType<typeof createStreakStore>;
@@ -16,6 +17,7 @@ interface ModuleStores {
   metricsStore: ReturnType<typeof createMetricsStore>;
   habitTrackerStore: ReturnType<typeof createHabitTrackerStore>;
   financialTrackerStore: ReturnType<typeof createFinancialTrackerStore>;
+  lifeScoreStore: ReturnType<typeof createLifeScoreStore>;
 } // ModuleStores
 
 const ModuleStoresContext = createContext<ModuleStores | undefined>(undefined);
@@ -37,6 +39,7 @@ export const ModuleStoresProvider = ({
       metricsStore: createMetricsStore(),
       habitTrackerStore: createHabitTrackerStore({ userId }),
       financialTrackerStore: createFinancialTrackerStore({ userId }),
+      lifeScoreStore: createLifeScoreStore({ userId }),
     }; // Instantiate
   }
 
@@ -47,6 +50,7 @@ export const ModuleStoresProvider = ({
       storesRef.current.modulesStore.getState().fetchActiveModuleIds();
       storesRef.current.habitTrackerStore.getState().fetchHabits();
       storesRef.current.financialTrackerStore.getState().fetchFinancialData();
+      storesRef.current.lifeScoreStore.getState().fetchLifeScoreItems();
     } // Hydrate
   }, [userId]);
 
@@ -91,6 +95,13 @@ export const useFinancialTrackerStore = <T,>(selector: (store: FinancialTrackerS
   if (!context) throw new Error("useFinancialTrackerStore must be used within ModuleStoresProvider");
 
   return useStore(context.financialTrackerStore, selector);
+};
+
+export const useLifeScoreStore = <T,>(selector: (store: LifeScoreStore) => T): T => {
+  const context = useContext(ModuleStoresContext);
+  if (!context) throw new Error("useLifeScoreStore must be used within ModuleStoresProvider");
+
+  return useStore(context.lifeScoreStore, selector);
 };
 
 // End of file
