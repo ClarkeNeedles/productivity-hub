@@ -34,6 +34,7 @@
 			- the weight will effect every single entry at the time of change since it is all done dynamically
 		- a list of life scores dated by the day of the score
 - we need to add an isActive flag to the life score JSONB in order to trigger a rebalancing if an old metric with old data and an old weight is re-added - DONE
+- fully created the store for the life score and the life-score-registry bridge between the life score store and all the other module stores - DONE
 - Trigger syncActiveModuleWeights When Active Modules Change - WAITING
 	- Wherever your dashboard or ModuleStoresProvider reads activeModuleIds from useModulesStore, run a useEffect after fetchLifeScoreData() completes so adding or removing a module automatically rebalances weights:
 ```tsx
@@ -44,4 +45,6 @@ useEffect(() => {
   void syncActiveModuleWeights(activeModuleIds);
 }, [activeModuleIds, syncActiveModuleWeights]);
 ```
-- fully created the store for the life score and the life-score-registry bridge between the life score store and all the other module stores - DONE
+- need to update the register_module.py flow? - WAITING
+	- maybe just add a commented out code line to register the calculate function and cal the updateLifeScore if the module is going to be contributing to the life score
+	- it could be an option for the module that a user can opt out of
