@@ -24,18 +24,18 @@ function formatRecurringInterval(entry: RecurringFinancialEntry): string {
 
 function FinancialTrackerPage() {
   return (
-    <div className="space-y-6 p-1">
+    <div className="@container space-y-6 p-1">
       <div>
         <h2 className="text-xl text-slate-500 dark:text-slate-400">
           Get a better idea of where your money goes.
         </h2>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 @min-[56rem]:grid-cols-3 @min-[56rem]:gap-6">
+        <div className="min-w-0 @min-[56rem]:col-span-2">
           <FinancialLogMetric />
         </div>
-        <aside>
+        <aside className="min-w-0">
           <FinancialBudgetsMetric />
         </aside>
       </div>

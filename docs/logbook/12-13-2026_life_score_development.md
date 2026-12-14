@@ -1,3 +1,6 @@
+- update financial tracker to be mobile friendly - DONE
+- create the projected-net display as its own metric - WAITING
+- create the current time period split accross categories as a pie chart - WAITING
 - Trigger syncActiveModuleWeights When Active Modules Change - WAITING
 	- Wherever your dashboard or ModuleStoresProvider reads activeModuleIds from useModulesStore, run a useEffect after fetchLifeScoreData() completes so adding or removing a module automatically rebalances weights:
 ```tsx

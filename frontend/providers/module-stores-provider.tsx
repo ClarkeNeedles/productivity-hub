@@ -8,7 +8,10 @@ import { createStreakStore, type StreakStore } from "@/stores/streak-counter-sto
 import { createModulesStore, type ModulesStore } from "@/stores/modules-store";
 import { createMetricsStore, type MetricsStore } from "@/stores/metrics-store";
 import { createHabitTrackerStore, type HabitTrackerStore } from "@/stores/habit-tracker-store";
-import { createFinancialTrackerStore, type FinancialTrackerStore } from "@/stores/financial-tracker-store";
+import {
+  createFinancialTrackerStore,
+  type FinancialTrackerStore,
+} from "@/stores/financial-tracker-store";
 import { createLifeScoreStore, type LifeScoreStore } from "@/stores/life-score-store";
 
 interface ModuleStores {
@@ -50,7 +53,7 @@ export const ModuleStoresProvider = ({
       storesRef.current.modulesStore.getState().fetchActiveModuleIds();
       storesRef.current.habitTrackerStore.getState().fetchHabits();
       storesRef.current.financialTrackerStore.getState().fetchFinancialData();
-      storesRef.current.lifeScoreStore.getState().fetchLifeScoreItems();
+      storesRef.current.lifeScoreStore.getState().fetchLifeScoreData();
     } // Hydrate
   }, [userId]);
 
@@ -92,7 +95,8 @@ export const useHabitTrackerStore = <T,>(selector: (store: HabitTrackerStore) =>
 
 export const useFinancialTrackerStore = <T,>(selector: (store: FinancialTrackerStore) => T): T => {
   const context = useContext(ModuleStoresContext);
-  if (!context) throw new Error("useFinancialTrackerStore must be used within ModuleStoresProvider");
+  if (!context)
+    throw new Error("useFinancialTrackerStore must be used within ModuleStoresProvider");
 
   return useStore(context.financialTrackerStore, selector);
 };

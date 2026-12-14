@@ -46,7 +46,7 @@ export function FinancialBudgetsMetric() {
   const budgets = useFinancialTrackerStore((state) => state.budgets);
 
   return (
-    <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/40">
+    <section className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm sm:p-5 dark:border-slate-800/60 dark:bg-slate-900/40">
       <h2 className="mb-4 text-sm font-bold tracking-wider text-slate-900 uppercase dark:text-white">
         Budgets
       </h2>
@@ -78,10 +78,10 @@ export function FinancialBudgetsMetric() {
             return (
               <article
                 key={budget.id}
-                className="rounded-xl border border-slate-100 p-4 dark:border-slate-800/80"
+                className="rounded-xl border border-slate-100 p-3 sm:p-4 dark:border-slate-800/80"
               >
-                <div className="mb-2 flex items-start justify-between gap-3">
-                  <div>
+                <div className="mb-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-0 wrap-anywhere">
                     <h3 className="font-semibold text-slate-900 dark:text-slate-100">
                       {budget.category}
                       {budget.subcategory ? ` · ${budget.subcategory}` : ""}
@@ -91,7 +91,7 @@ export function FinancialBudgetsMetric() {
                     </p>
                   </div>
                   <p
-                    className={`text-xs font-semibold tabular-nums ${
+                    className={`min-w-0 text-xs font-semibold wrap-anywhere tabular-nums ${
                       isOverBudget
                         ? "text-red-600 dark:text-red-400"
                         : isNearLimit

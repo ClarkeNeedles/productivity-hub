@@ -163,14 +163,14 @@ export function FinancialLogMetric() {
   const recurringEntriesById = new Map(recurringEntries.map((entry) => [entry.id, entry]));
 
   return (
-    <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm dark:border-slate-800/60 dark:bg-slate-900/40">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+    <section className="@container rounded-2xl border border-slate-100 bg-white p-3 shadow-sm sm:p-6 dark:border-slate-800/60 dark:bg-slate-900/40">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Financial Log</h2>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/modules/financial-tracker/settings"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-white"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-white"
           >
             <Settings2 size={16} aria-hidden="true" />
             Manage
@@ -190,14 +190,14 @@ export function FinancialLogMetric() {
       <div className="space-y-5">
         <form
           onSubmit={handleEntrySubmit}
-          className={`rounded-xl border-2 p-4 transition-colors duration-200 ${pipingBorderClass} ${pipingBgTintClass}`}
+          className={`rounded-xl border-2 p-3 transition-colors duration-200 @sm:p-4 ${pipingBorderClass} ${pipingBgTintClass}`}
         >
           <div className="mb-4 flex items-center justify-between gap-3">
-            <div className="relative grid w-full max-w-[240px] grid-cols-2 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
+            <div className="grid w-full grid-cols-2 rounded-lg bg-slate-200/70 p-1 @sm:max-w-[240px] dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => handleTypeSwitch("expense")}
-                className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-bold transition-all ${
+                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-md px-1 text-xs font-bold transition-all ${
                   isExpense
                     ? "bg-white text-red-600 shadow-xs dark:bg-slate-700 dark:text-red-400"
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
@@ -209,7 +209,7 @@ export function FinancialLogMetric() {
               <button
                 type="button"
                 onClick={() => handleTypeSwitch("revenue")}
-                className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-bold transition-all ${
+                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-md px-1 text-xs font-bold transition-all ${
                   !isExpense
                     ? "bg-white text-emerald-600 shadow-xs dark:bg-slate-700 dark:text-emerald-400"
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
@@ -220,7 +220,7 @@ export function FinancialLogMetric() {
               </button>
             </div>
             <span
-              className={`hidden text-[11px] font-semibold tracking-wider uppercase sm:inline ${
+              className={`hidden text-[11px] font-semibold tracking-wider uppercase @sm:inline ${
                 isExpense
                   ? "text-red-600 dark:text-red-400"
                   : "text-emerald-600 dark:text-emerald-400"
@@ -230,7 +230,7 @@ export function FinancialLogMetric() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @min-[44rem]:grid-cols-4">
             <div>
               <label
                 htmlFor="financial-entry-amount"
@@ -241,13 +241,14 @@ export function FinancialLogMetric() {
               <input
                 id="financial-entry-amount"
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min="0.01"
                 required
                 placeholder="0.00"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
-                className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
+                className={`min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
               />
             </div>
 
@@ -266,7 +267,7 @@ export function FinancialLogMetric() {
                   setCategory(event.target.value);
                   setSubcategory("Other");
                 }}
-                className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
+                className={`min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
               >
                 {categories[entryType].length === 0 && (
                   <option value="">Add a category first</option>
@@ -294,7 +295,7 @@ export function FinancialLogMetric() {
                   setSubcategory(event.target.value);
                 }}
                 disabled={!selectedCategoryObject}
-                className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
+                className={`min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:outline-none disabled:opacity-50 @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
               >
                 {selectedCategoryObject?.subcategories.map((item) => (
                   <option key={item} value={item}>
@@ -317,7 +318,7 @@ export function FinancialLogMetric() {
                 required
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
-                className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
+                className={`min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
               />
             </div>
           </div>
@@ -335,13 +336,13 @@ export function FinancialLogMetric() {
               placeholder="Add more detail"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              className={`w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
+              className={`min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
             />
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
                 <input
                   type="checkbox"
                   checked={isRecurring}
@@ -362,25 +363,25 @@ export function FinancialLogMetric() {
                     value={repeatInterval}
                     onChange={(event) => setRepeatInterval(event.target.value)}
                     aria-label="Recurrence interval"
-                    className={`w-16 rounded-md border border-slate-200 bg-white px-2 py-1 text-center text-xs text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
+                    className={`min-h-11 w-20 rounded-md border border-slate-200 bg-white px-2 py-1 text-center text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 ${focusRingClass}`}
                   />
                   <select
                     value={repeatUnit}
                     onChange={(event) => setRepeatUnit(event.target.value as RecurrenceUnit)}
                     aria-label="Recurrence unit"
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                    className="min-h-11 max-w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-base @lg:text-sm dark:border-slate-700 dark:bg-slate-900"
                   >
                     <option value="days">days</option>
                     <option value="months">months</option>
                   </select>
-                  <label className="flex items-center gap-1">
+                  <label className="flex min-w-0 flex-wrap items-center gap-1">
                     Ends
                     <input
                       type="date"
                       value={endDate}
                       onChange={(event) => setEndDate(event.target.value)}
                       aria-label="Recurrence end date (optional)"
-                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      className="min-h-11 max-w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-base @lg:text-sm dark:border-slate-700 dark:bg-slate-900"
                     />
                   </label>
                 </div>
@@ -390,7 +391,7 @@ export function FinancialLogMetric() {
             <button
               type="submit"
               disabled={!selectedCategory}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold shadow-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${submitButtonClass}`}
+              className={`inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold shadow-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 @lg:w-auto ${submitButtonClass}`}
             >
               <Plus size={15} aria-hidden="true" />
               Add {isExpense ? "Expense" : "Revenue"}
@@ -414,7 +415,7 @@ export function FinancialLogMetric() {
               No entries yet. Add an expense or revenue above.
             </p>
           ) : (
-            <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto overscroll-contain rounded-xl border border-slate-100 dark:divide-slate-800/80 dark:border-slate-800/80">
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 @xl:max-h-96 @xl:overflow-y-auto @xl:overscroll-contain dark:divide-slate-800/80 dark:border-slate-800/80">
               {recentEntries.map((row) => {
                 const { entry } = row;
                 const entryIsExpense = entry.type === "expense";
@@ -426,9 +427,9 @@ export function FinancialLogMetric() {
                 return (
                   <div
                     key={rowKey}
-                    className="flex items-center justify-between gap-3 p-3.5 text-sm transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                    className="flex min-w-0 flex-col gap-2 p-2.5 text-sm transition-colors hover:bg-slate-50/70 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-3 @xl:p-3.5 dark:hover:bg-slate-800/30"
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-2 @xl:items-center @xl:gap-3">
                       <div
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                           entryIsExpense
@@ -445,10 +446,10 @@ export function FinancialLogMetric() {
                       {editingEntryId === entry.id && editingRowKey === rowKey ? (
                         <form
                           onSubmit={(event) => handleUpdateEntry(event, entry.id)}
-                          className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2"
+                          className="grid min-w-0 flex-1 grid-cols-1 gap-2 @2xl:grid-cols-2"
                         >
                           {entry.recurringEntryId && (
-                            <p className="text-xs text-slate-500 sm:col-span-2 dark:text-slate-400">
+                            <p className="text-xs text-slate-500 @2xl:col-span-2 dark:text-slate-400">
                               Changes apply to this occurrence only. Future occurrences use the
                               recurring schedule.
                             </p>
@@ -459,12 +460,13 @@ export function FinancialLogMetric() {
                           <input
                             id={`entry-amount-${rowKey}`}
                             type="number"
+                            inputMode="decimal"
                             min="0.01"
                             step="0.01"
                             required
                             value={editingAmount}
                             onChange={(event) => setEditingAmount(event.target.value)}
-                            className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            className="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           />
                           <label className="sr-only" htmlFor={`entry-category-${entry.id}`}>
                             Category
@@ -476,7 +478,7 @@ export function FinancialLogMetric() {
                               setEditingCategory(event.target.value);
                               setEditingSubcategory("Other");
                             }}
-                            className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            className="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           >
                             {categories[entry.type].map((item) => (
                               <option
@@ -495,7 +497,7 @@ export function FinancialLogMetric() {
                             id={`entry-subcategory-${entry.id}`}
                             value={editingSubcategory}
                             onChange={(event) => setEditingSubcategory(event.target.value)}
-                            className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            className="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           >
                             {(
                               categories[entry.type].find((item) => item.name === editingCategory)
@@ -519,9 +521,9 @@ export function FinancialLogMetric() {
                             required
                             value={editingDate}
                             onChange={(event) => setEditingDate(event.target.value)}
-                            className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            className="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           />
-                          <div className="space-y-1 sm:col-span-2">
+                          <div className="space-y-1 @2xl:col-span-2">
                             <label
                               htmlFor={`entry-description-${entry.id}`}
                               className="block text-xs font-medium text-slate-600 dark:text-slate-400"
@@ -533,14 +535,14 @@ export function FinancialLogMetric() {
                               value={editingDescription}
                               onChange={(event) => setEditingDescription(event.target.value)}
                               placeholder="Add more detail"
-                              className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                              className="min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-base text-slate-900 focus:outline-none @lg:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                             />
                           </div>
-                          <div className="flex items-center justify-end gap-1 sm:col-span-2">
+                          <div className="flex items-center justify-end gap-1 @2xl:col-span-2">
                             <button
                               type="submit"
                               aria-label={`Save ${entry.category} entry`}
-                              className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10"
+                              className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10"
                             >
                               <Save size={15} aria-hidden="true" />
                             </button>
@@ -551,7 +553,7 @@ export function FinancialLogMetric() {
                                 setEditingRowKey(null);
                               }}
                               aria-label={`Cancel editing ${entry.category} entry`}
-                              className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                             >
                               <X size={15} aria-hidden="true" />
                             </button>
@@ -560,7 +562,7 @@ export function FinancialLogMetric() {
                       ) : (
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            <span className="font-semibold wrap-anywhere text-slate-900 dark:text-slate-100">
                               {entry.category} · {entry.subcategory || "Other"}
                             </span>
                             {entry.recurringEntryId && (
@@ -570,7 +572,7 @@ export function FinancialLogMetric() {
                               </span>
                             )}
                           </div>
-                          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          <p className="text-xs wrap-anywhere text-slate-500 @xl:truncate dark:text-slate-400">
                             {entry.description ? `${entry.description} · ` : ""}
                             {row.occurrenceDate}
                           </p>
@@ -578,9 +580,9 @@ export function FinancialLogMetric() {
                       )}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1 @xl:shrink-0">
                       <span
-                        className={`font-semibold tabular-nums ${
+                        className={`me-auto min-w-0 font-semibold wrap-anywhere tabular-nums @xl:me-1 ${
                           entryIsExpense
                             ? "text-red-600 dark:text-red-400"
                             : "text-emerald-600 dark:text-emerald-400"
@@ -592,7 +594,7 @@ export function FinancialLogMetric() {
                         type="button"
                         onClick={() => startEditingEntry(entry.id, rowKey)}
                         aria-label={`Edit ${entry.category} entry`}
-                        className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                       >
                         <Pencil size={15} aria-hidden="true" />
                       </button>
@@ -600,7 +602,7 @@ export function FinancialLogMetric() {
                         type="button"
                         onClick={() => deleteEntry(entry.id)}
                         aria-label={`Delete ${entry.category} entry`}
-                        className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
                       >
                         <Trash2 size={15} aria-hidden="true" />
                       </button>
@@ -611,14 +613,14 @@ export function FinancialLogMetric() {
             </div>
           )}
           {(recentEntries.length < logEntries.length || visibleEntryCount > 50) && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {recentEntries.length < logEntries.length && (
                 <button
                   type="button"
                   onClick={() =>
                     setVisibleEntryCount((count) => Math.min(count + 50, logEntries.length))
                   }
-                  className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  className="min-h-11 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   Show 50 older entries
                 </button>
@@ -627,7 +629,7 @@ export function FinancialLogMetric() {
                 <button
                   type="button"
                   onClick={() => setVisibleEntryCount((count) => Math.max(50, count - 50))}
-                  className="shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  className="min-h-11 shrink-0 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   Show less
                 </button>

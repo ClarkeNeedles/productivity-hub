@@ -9,14 +9,9 @@ type ModulePageFrameProps = {
   children: ReactNode;
 };
 
-export function ModulePageFrame({
-  title,
-  backHref,
-  backLabel,
-  children,
-}: ModulePageFrameProps) {
+export function ModulePageFrame({ title, backHref, backLabel, children }: ModulePageFrameProps) {
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-6">
+    <div className="mx-auto max-w-7xl space-y-6 py-4 sm:p-6">
       <Link
         href={backHref}
         className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
