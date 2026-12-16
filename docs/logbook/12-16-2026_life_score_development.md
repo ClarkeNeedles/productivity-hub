@@ -1,5 +1,5 @@
-- update financial tracker to be mobile friendly - DONE
 - need to update the budget metric to utilize the new recurring entries structure - DONE
+- updated to v0.11.5
 - create a cash flow an expenses metric - IN PROGRESS
 	- it would have a single period selector
 		- you have a custom selector where you can see the breakdown for a give period of time

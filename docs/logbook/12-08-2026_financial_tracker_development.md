@@ -17,7 +17,8 @@
 - updated to v0.11.2
 - update the recurring entry in settings to allow for deletion - DONE
 - updated to v0.11.3
-- update the budget and recurring entry edit to act the same as the habit tracker - WAITING
+- update the budget and recurring entry edit to act the same as the habit tracker - DONE
+- updated to v0.11.4
 - add a sort of like navigation or tab based feature for the settings page rather than having to scroll down to each section - WAITING
 - update financial tracker to be mobile friendly - WAITING
 - create the projected-net display as its own metric - WAITING

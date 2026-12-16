@@ -1,4 +1,7 @@
 - update financial tracker to be mobile friendly - DONE
+- updated to v0.11.5
+- add a sort of like navigation or tab based feature for the settings page rather than having to scroll down to each section - WAITING
+	- not needed this instant, can be done in the future
 - create the projected-net display as its own metric - WAITING
 - create the current time period split accross categories as a pie chart - WAITING
 - Trigger syncActiveModuleWeights When Active Modules Change - WAITING
