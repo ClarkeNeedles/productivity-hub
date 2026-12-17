@@ -19,7 +19,7 @@ function StreakCounterPage() {
 
       <div className="grid gap-6 md:grid-cols-3">
         <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-100 bg-white p-8 shadow-sm md:col-span-2 dark:border-slate-800/60 dark:bg-slate-900/40">
-          <div className="my-8 origin-center scale-150 transform transition-transform duration-300 hover:scale-[1.55]">
+          <div className="my-8 origin-center scale-150 transform">
             <CurrentStreakMetric />
           </div>
 
