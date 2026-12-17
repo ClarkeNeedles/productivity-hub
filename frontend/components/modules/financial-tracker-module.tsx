@@ -7,6 +7,7 @@ import { FINANCIAL_TRACKER_MODULE_ID } from "@/configs/modules-config";
 import { FinancialBudgetsMetric } from "@/components/metrics/financial-budgets-metric";
 import { FinancialLogMetric } from "@/components/metrics/financial-log-metric";
 import { FinancialCashFlowMetric } from "@/components/metrics/financial-cash-flow-metric";
+import { FinancialAnnualNetIncomeMetric } from "@/components/metrics/financial-annual-net-income-metric";
 import { useFinancialTrackerStore } from "@/providers/module-stores-provider";
 import {
   type BudgetPeriod,
@@ -32,12 +33,20 @@ function FinancialTrackerPage() {
         </h2>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 @min-[56rem]:grid-cols-3 @min-[56rem]:gap-6">
-        <div className="min-w-0 space-y-4 @min-[56rem]:col-span-2 @min-[56rem]:space-y-6">
-          <FinancialLogMetric />
-          <FinancialCashFlowMetric />
+      <div className="grid grid-cols-1 gap-4 @min-[56rem]:grid-cols-3 @min-[56rem]:items-start @min-[56rem]:gap-6">
+        <div className="contents @min-[56rem]:block @min-[56rem]:min-w-0 @min-[56rem]:col-span-2 @min-[56rem]:space-y-6">
+          <div className="order-1 min-w-0">
+            <FinancialLogMetric />
+          </div>
+          <div className="order-3 min-w-0">
+            <FinancialCashFlowMetric />
+          </div>
+          <div className="order-4 min-w-0">
+            <FinancialAnnualNetIncomeMetric />
+          </div>
         </div>
-        <aside className="min-w-0">
+
+        <aside className="order-2 min-w-0 @min-[56rem]:col-start-3">
           <FinancialBudgetsMetric />
         </aside>
       </div>

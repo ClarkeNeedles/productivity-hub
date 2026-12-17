@@ -9,7 +9,6 @@ import {
 import { CurrentStreakMetric } from "@/components/metrics/current-streak-metric";
 import { BestStreakMetric } from "@/components/metrics/best-streak-metric";
 import { HabitsCompletedMetric } from "@/components/metrics/habits-completed-metric";
-import { FinancialBudgetsMetric } from "@/components/metrics/financial-budgets-metric";
 import { FinancialNetIncomeMetric } from "@/components/metrics/financial-net-income-metric";
 // import { Metric } from ...
 
