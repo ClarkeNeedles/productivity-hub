@@ -5,7 +5,7 @@ import { useFinancialTrackerStore } from "@/providers/module-stores-provider";
 import {
   getCurrentMonthRange,
   type DateRange,
-} from "./financial-net-income-metric";
+} from "./net-income-metric";
 
 type CategoryBreakdownItem = {
   category: string;
@@ -32,13 +32,13 @@ function formatAmount(amountCents: number): string {
   });
 }
 
-interface FinancialExpenseBreakdownMetricProps {
+interface ExpenseBreakdownMetricProps {
   dateRange?: DateRange;
 }
 
-export function FinancialExpenseBreakdownMetric({
+export function ExpenseBreakdownMetric({
   dateRange,
-}: FinancialExpenseBreakdownMetricProps) {
+}: ExpenseBreakdownMetricProps) {
   const entries = useFinancialTrackerStore((state) => state.entries);
 
   const activeRange = useMemo(

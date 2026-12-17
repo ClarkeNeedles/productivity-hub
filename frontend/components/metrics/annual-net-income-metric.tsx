@@ -43,7 +43,7 @@ function formatFullSignedAmount(amountCents: number): string {
   return `${prefix}$${formatted}`;
 }
 
-export function FinancialAnnualNetIncomeMetric() {
+export function AnnualNetIncomeMetric() {
   const entries = useFinancialTrackerStore((state) => state.entries);
 
   const currentYear = useMemo(() => new Date().getFullYear(), []);

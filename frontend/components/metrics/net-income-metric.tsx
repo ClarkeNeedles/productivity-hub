@@ -35,15 +35,15 @@ function formatSignedAmount(amountCents: number): string {
   return `${prefix}$${formatAmount(amountCents)}`;
 }
 
-interface FinancialNetIncomeMetricProps {
+interface NetIncomeMetricProps {
   dateRange?: DateRange;
   compact?: boolean;
 }
 
-export function FinancialNetIncomeMetric({
+export function NetIncomeMetric({
   dateRange,
   compact = true,
-}: FinancialNetIncomeMetricProps) {
+}: NetIncomeMetricProps) {
   const entries = useFinancialTrackerStore((state) => state.entries);
 
   const activeRange = useMemo(

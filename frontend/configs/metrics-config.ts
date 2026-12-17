@@ -9,7 +9,7 @@ import {
 import { CurrentStreakMetric } from "@/components/metrics/current-streak-metric";
 import { BestStreakMetric } from "@/components/metrics/best-streak-metric";
 import { HabitsCompletedMetric } from "@/components/metrics/habits-completed-metric";
-import { FinancialNetIncomeMetric } from "@/components/metrics/financial-net-income-metric";
+import { NetIncomeMetric } from "@/components/metrics/net-income-metric";
 // import { Metric } from ...
 
 export const AVAILABLE_METRICS = [
@@ -17,7 +17,7 @@ export const AVAILABLE_METRICS = [
   "best-streak",
   "habits-completed",
   "financial-log",
-  "financial-net-income",
+  "net-income",
 ] as const;
 
 // Evaluates to "current-streak" | "best-streak" | etc.
@@ -33,7 +33,7 @@ export const AVAILABLE_MODULE_METRICS = {
   ],
   [TODO_LIST_MODULE_ID]: [],
   [FINANCIAL_TRACKER_MODULE_ID]: [
-    { id: "financial-net-income", name: "Financial Net Income", renderMetric: FinancialNetIncomeMetric }
+    { id: "net-income", name: "Financial Net Income", renderMetric: NetIncomeMetric }
   ],
 } satisfies Record<ModuleId, readonly ModuleMetricDefinition<MetricId>[]>;
 
@@ -41,5 +41,5 @@ export const DEFAULT_MODULE_METRICS = {
   [STREAK_COUNTER_MODULE_ID]: ["current-streak", "best-streak"],
   [HABIT_TRACKER_MODULE_ID]: ["habits-completed"],
   [TODO_LIST_MODULE_ID]: [],
-  [FINANCIAL_TRACKER_MODULE_ID]: ["financial-net-income"],
+  [FINANCIAL_TRACKER_MODULE_ID]: ["net-income"],
 } satisfies Record<ModuleId, MetricId[]>;

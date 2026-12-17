@@ -10,7 +10,8 @@
 		- we take all of the recurring expenses + revenues and determine their daily amount
 			- use these values to project what the net income would be for the period that has not happened yet
 - update to v0.12.0
-- create a bar chart metric that shows the cash flow per month with a selectable year dropdown - WAITING
+- create a bar chart metric that shows the cash flow per month with a selectable year dropdown - DONE
+- updated to v0.13.0
 - Trigger syncActiveModuleWeights When Active Modules Change - WAITING
 	- Wherever your dashboard or ModuleStoresProvider reads activeModuleIds from useModulesStore, run a useEffect after fetchLifeScoreData() completes so adding or removing a module automatically rebalances weights:
 ```tsx

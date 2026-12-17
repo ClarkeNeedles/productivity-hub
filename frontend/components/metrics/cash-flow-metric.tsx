@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from "react";
 import {
-  FinancialNetIncomeMetric,
+  NetIncomeMetric,
   getCurrentMonthRange,
   type DateRange,
-} from "./financial-net-income-metric";
-import { FinancialExpenseBreakdownMetric } from "./financial-expense-breakdown-metric";
+} from "./net-income-metric";
+import { ExpenseBreakdownMetric } from "./expense-breakdown-metric";
 
 function parseDateKey(dateKey: string): Date {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -21,7 +21,7 @@ function diffDaysInclusive(startKey: string, endKey: string): number {
   return Math.round((end.getTime() - start.getTime()) / msPerDay) + 1;
 }
 
-export function FinancialCashFlowMetric() {
+export function CashFlowMetric() {
   const [dateRange, setDateRange] = useState<DateRange>(() =>
     getCurrentMonthRange()
   );
@@ -80,8 +80,8 @@ export function FinancialCashFlowMetric() {
 
       {/* Combined Metrics Driven by the Same Date Range */}
       <div className="space-y-5">
-        <FinancialNetIncomeMetric dateRange={dateRange} compact={false}/>
-        <FinancialExpenseBreakdownMetric dateRange={dateRange} />
+        <NetIncomeMetric dateRange={dateRange} compact={false}/>
+        <ExpenseBreakdownMetric dateRange={dateRange} />
       </div>
     </section>
   );

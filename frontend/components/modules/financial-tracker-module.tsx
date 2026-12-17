@@ -6,8 +6,8 @@ import type { ModuleDefinition } from "@/types/module-definition";
 import { FINANCIAL_TRACKER_MODULE_ID } from "@/configs/modules-config";
 import { FinancialBudgetsMetric } from "@/components/metrics/financial-budgets-metric";
 import { FinancialLogMetric } from "@/components/metrics/financial-log-metric";
-import { FinancialCashFlowMetric } from "@/components/metrics/financial-cash-flow-metric";
-import { FinancialAnnualNetIncomeMetric } from "@/components/metrics/financial-annual-net-income-metric";
+import { CashFlowMetric } from "@/components/metrics/cash-flow-metric";
+import { AnnualNetIncomeMetric } from "@/components/metrics/annual-net-income-metric";
 import { useFinancialTrackerStore } from "@/providers/module-stores-provider";
 import {
   type BudgetPeriod,
@@ -39,10 +39,10 @@ function FinancialTrackerPage() {
             <FinancialLogMetric />
           </div>
           <div className="order-3 min-w-0">
-            <FinancialCashFlowMetric />
+            <CashFlowMetric />
           </div>
           <div className="order-4 min-w-0">
-            <FinancialAnnualNetIncomeMetric />
+            <AnnualNetIncomeMetric />
           </div>
         </div>
 
