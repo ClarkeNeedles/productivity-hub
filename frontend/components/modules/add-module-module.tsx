@@ -48,7 +48,7 @@ export const addModuleModule = {
   card: {
     showOptions: false,
     showTitle: false,
-    maxMetrics: 2,
+    maxMetrics: 1,
   },
   page: AddModulePage,
   settingsPage: null,
