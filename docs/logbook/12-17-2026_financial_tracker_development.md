@@ -27,7 +27,9 @@
 				- day, week, month should propogate horizontally
 				- modules should take up one row each and propogate downwards
 		- all the life score metrics will be based on a semi circle gauge visual component
+- updated to v0.14.0
 - creating all of the data from the data already aggregated for streak and habit modules - IN PROGRESS
+	- created a backfill button component we can use for the streak data porting
 - need to add the LIFE_SCORE_MODULE_ID as an id for the database - WAITING
 - might as well put it in the modules folder and create a page and settings page - WAITING
 	- make the back button optional for a module page
