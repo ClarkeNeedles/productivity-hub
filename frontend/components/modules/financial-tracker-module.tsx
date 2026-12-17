@@ -6,6 +6,7 @@ import type { ModuleDefinition } from "@/types/module-definition";
 import { FINANCIAL_TRACKER_MODULE_ID } from "@/configs/modules-config";
 import { FinancialBudgetsMetric } from "@/components/metrics/financial-budgets-metric";
 import { FinancialLogMetric } from "@/components/metrics/financial-log-metric";
+import { FinancialCashFlowMetric } from "@/components/metrics/financial-cash-flow-metric";
 import { useFinancialTrackerStore } from "@/providers/module-stores-provider";
 import {
   type BudgetPeriod,
@@ -32,8 +33,9 @@ function FinancialTrackerPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 @min-[56rem]:grid-cols-3 @min-[56rem]:gap-6">
-        <div className="min-w-0 @min-[56rem]:col-span-2">
+        <div className="min-w-0 space-y-4 @min-[56rem]:col-span-2 @min-[56rem]:space-y-6">
           <FinancialLogMetric />
+          <FinancialCashFlowMetric />
         </div>
         <aside className="min-w-0">
           <FinancialBudgetsMetric />

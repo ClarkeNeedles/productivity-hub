@@ -1,6 +1,4 @@
-- need to update the budget metric to utilize the new recurring entries structure - DONE
-- updated to v0.11.5
-- create a cash flow an expenses metric - IN PROGRESS
+- create a cash flow and expenses metric - DONE
 	- it would have a single period selector
 		- you have a custom selector where you can see the breakdown for a give period of time
 		- it should default to the period of your pay period as registered in the recurring_entries
@@ -11,6 +9,8 @@
 	- how the net income is shown for a given period that has not happened yet
 		- we take all of the recurring expenses + revenues and determine their daily amount
 			- use these values to project what the net income would be for the period that has not happened yet
+- update to v0.12.0
+- create a bar chart metric that shows the cash flow per month with a selectable year dropdown - WAITING
 - Trigger syncActiveModuleWeights When Active Modules Change - WAITING
 	- Wherever your dashboard or ModuleStoresProvider reads activeModuleIds from useModulesStore, run a useEffect after fetchLifeScoreData() completes so adding or removing a module automatically rebalances weights:
 ```tsx
