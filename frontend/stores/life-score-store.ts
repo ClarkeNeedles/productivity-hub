@@ -27,7 +27,7 @@ export interface LifeScoreActions {
   fetchLifeScoreData: () => Promise<void>;
   syncActiveModuleWeights: (activeModuleIds: readonly UserModuleId[]) => Promise<void>;
   updateLifeScore: (moduleId: UserModuleId, dateKey?: string) => Promise<void>;
-  updateModuleWeight: (moduleId: UserModuleId, weight: number) => Promise<void>;
+  updateModuleWeight: (moduleId: UserModuleId, weight: number) => Promise<boolean>;
 }
 
 export type LifeScoreStore = LifeScoreStateProps & LifeScoreActions;
@@ -350,28 +350,74 @@ export const createLifeScoreStore = (initProps: Partial<LifeScoreStateProps> = {
             throw new Error("Module weight must be between 0 and 100.");
           }
 
-          const clampedWeight = clampWeight(weight);
-          const existingMod = get().modules[moduleId] ?? {
-            isActive: true,
-            weight: DEFAULT_MODULE_WEIGHT,
-            scores: {},
-          };
+          const { userId } = get();
+          if (!userId) throw new Error("Sign in to update Life Score weights.");
 
-          const nextModules: LifeScoreModulesMap = {
-            ...get().modules,
-            [moduleId]: {
-              ...existingMod,
-              weight: clampedWeight,
-            },
-          };
+          const { data, error } = await supabase
+            .from("user_module_data")
+            .select("state, updated_at")
+            .eq("user_id", userId)
+            .eq("module_id", LIFE_SCORE_MODULE_ID)
+            .single();
+          if (error) throw new Error(error.message);
 
-          set({ modules: nextModules, error: null });
+          const state = (
+            typeof data.state === "string" ? JSON.parse(data.state) : data.state
+          ) as PersistedLifeScoreState;
+          const modules = normalizeModulesMap(state.modules);
+          const selected = modules[moduleId];
+          if (!selected?.isActive)
+            throw new Error("Only active modules can contribute to Life Score.");
 
-          await persistLifeScoreState(get().userId, { modules: nextModules });
+          const selectedWeight = clampWeight(weight);
+          const peers = Object.entries(modules).filter(([id, module]) => {
+            return id !== moduleId && module.isActive;
+          });
+          const totalPeerWeight = peers.reduce((sum, [, module]) => sum + module.weight, 0);
+          const remaining = 100 - selectedWeight;
+          const shares = peers.map(([id, module]) => {
+            const exact =
+              remaining * (totalPeerWeight ? module.weight / totalPeerWeight : 1 / peers.length);
+            const whole = Math.floor(exact);
+            return { id, whole, fraction: exact - whole };
+          });
+          shares.sort((a, b) => b.fraction - a.fraction);
+          const leftover = remaining - shares.reduce((sum, share) => sum + share.whole, 0);
+          const nextModules = { ...state.modules };
+          nextModules[moduleId] = { ...state.modules[moduleId]!, weight: selectedWeight };
+          shares.forEach(({ id, whole }, index) => {
+            const peerId = id as UserModuleId;
+            nextModules[peerId] = {
+              ...state.modules[peerId]!,
+              weight: whole + Number(index < leftover),
+            };
+          });
+
+          const update = supabase
+            .from("user_module_data")
+            .update({
+              state: { ...state, modules: nextModules },
+              updated_at: new Date().toISOString(),
+            })
+            .eq("user_id", userId)
+            .eq("module_id", LIFE_SCORE_MODULE_ID);
+          const guardedUpdate =
+            data.updated_at === null
+              ? update.is("updated_at", null)
+              : update.eq("updated_at", data.updated_at);
+          const { data: saved, error: saveError } = await guardedUpdate
+            .select("module_id")
+            .maybeSingle();
+          if (saveError) throw new Error(saveError.message);
+          if (!saved) throw new Error("Life Score changed during the save. Try again.");
+
+          set({ modules: normalizeModulesMap(nextModules), error: null });
+          return true;
         } catch (error) {
           set({
             error: error instanceof Error ? error.message : "Unable to update module weight.",
           });
+          return false;
         }
       },
     };

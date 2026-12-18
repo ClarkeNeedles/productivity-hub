@@ -1,5 +1,11 @@
 "use client";
 
+import { useMemo } from "react";
+import { MODULE_LIST } from "@/configs/add-module-config";
+import { USER_MODULE_IDS } from "@/configs/modules-config";
+import { useLifeScoreStore } from "@/providers/module-stores-provider";
+import { getDailyWeightedHistory, type LifeScoreModulesMap } from "@/stores/life-score-store";
+
 export interface ScorePeriodMetrics {
   current: number | null; // 0 - 100
   allTimeAverage: number | null;
@@ -20,36 +26,113 @@ export interface ModuleLifeScoreRow {
   month: number | null;
 }
 
-// Temporary mock data until wired to useLifeScoreStore
-const MOCK_OVERALL_SCORE: OverallLifeScoreSummary = {
-  day: { current: 95, allTimeAverage: 74, allTimeBest: 96 },
-  week: { current: 78, allTimeAverage: 71, allTimeBest: 91 },
-  month: { current: 75, allTimeAverage: 69, allTimeBest: 88 },
+type ScoreTotals = {
+  sum: number;
+  count: number;
 };
 
-const MOCK_MODULE_SCORES: ModuleLifeScoreRow[] = [
-  {
-    moduleId: "habit-tracker",
-    title: "Habit Tracker",
-    day: 85,
-    week: 80,
-    month: 76,
-  },
-  {
-    moduleId: "streak-counter",
-    title: "Streak Counter",
-    day: 90,
-    week: 86,
-    month: 82,
-  },
-  {
-    moduleId: "financial-tracker",
-    title: "Financial Tracker",
-    day: 71,
-    week: 68,
-    month: 67,
-  },
-];
+function getLocalDateKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getWeekStart(dateKey: string): string {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  const daysSinceMonday = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - daysSinceMonday);
+  return date.toISOString().slice(0, 10);
+}
+
+function addScore(totals: ScoreTotals, score: number) {
+  totals.sum += score;
+  totals.count += 1;
+}
+
+function addPeriodScore(periods: Map<string, ScoreTotals>, key: string, score: number) {
+  const totals = periods.get(key) ?? { sum: 0, count: 0 };
+  addScore(totals, score);
+  periods.set(key, totals);
+}
+
+function getAverage(totals?: ScoreTotals): number | null {
+  return totals?.count ? totals.sum / totals.count : null;
+}
+
+function summarizePeriods(
+  periods: Map<string, ScoreTotals>,
+  currentKey: string
+): ScorePeriodMetrics {
+  const history = { sum: 0, count: 0 };
+  let best: number | null = null;
+
+  for (const [key, totals] of periods) {
+    if (key >= currentKey) continue;
+
+    const average = totals.sum / totals.count;
+    addScore(history, average);
+    best = best === null ? average : Math.max(best, average);
+  }
+
+  return {
+    current: getAverage(periods.get(currentKey)),
+    allTimeAverage: getAverage(history),
+    allTimeBest: best,
+  };
+}
+
+function getLifeScoreSummary(savedModules: LifeScoreModulesMap, today: string) {
+  const weekStart = getWeekStart(today);
+  const month = today.slice(0, 7);
+  const monthStart = `${month}-01`;
+  const weeks = new Map<string, ScoreTotals>();
+  const months = new Map<string, ScoreTotals>();
+  const days = { sum: 0, count: 0 };
+  let todayScore: number | null = null;
+  let bestDay: number | null = null;
+
+  for (const { date, score } of getDailyWeightedHistory(savedModules)) {
+    if (date > today || !Number.isFinite(Date.parse(`${date}T00:00:00Z`))) continue;
+
+    addScore(days, score);
+    bestDay = bestDay === null ? score : Math.max(bestDay, score);
+    if (date === today) todayScore = score;
+
+    addPeriodScore(weeks, getWeekStart(date), score);
+    addPeriodScore(months, date.slice(0, 7), score);
+  }
+
+  const overall: OverallLifeScoreSummary = {
+    day: { current: todayScore, allTimeAverage: getAverage(days), allTimeBest: bestDay },
+    week: summarizePeriods(weeks, weekStart),
+    month: summarizePeriods(months, month),
+  };
+
+  const modules: ModuleLifeScoreRow[] = [];
+  for (const moduleId of USER_MODULE_IDS) {
+    const moduleData = savedModules[moduleId];
+    if (!moduleData?.isActive || moduleData.weight <= 0) continue;
+
+    const weekScores = { sum: 0, count: 0 };
+    const monthScores = { sum: 0, count: 0 };
+    for (const [date, score] of Object.entries(moduleData.scores)) {
+      if (date > today || !Number.isFinite(Date.parse(`${date}T00:00:00Z`))) continue;
+      if (date >= weekStart) addScore(weekScores, score);
+      if (date >= monthStart) addScore(monthScores, score);
+    }
+
+    modules.push({
+      moduleId,
+      title: MODULE_LIST[moduleId].title,
+      day: moduleData.scores[today] ?? null,
+      week: getAverage(weekScores),
+      month: getAverage(monthScores),
+    });
+  }
+
+  return { overall, modules };
+}
 
 function getScoreStrokeColor(score: number | null): string {
   if (score === null) return "stroke-slate-300 dark:stroke-slate-700";
@@ -60,7 +143,6 @@ function getScoreStrokeColor(score: number | null): string {
   if (score >= 50) return "stroke-amber-500 dark:stroke-amber-400";
   return "stroke-rose-500 dark:stroke-rose-400";
 }
-
 
 function clampScore(value: number): number {
   return Math.min(100, Math.max(0, value));
@@ -77,7 +159,6 @@ function getArcPoint(cx: number, cy: number, radius: number, score: number) {
     y: roundCoord(cy - radius * Math.sin(angleRad)),
   };
 }
-
 
 interface SemiCircleGaugeProps {
   value: number | null;
@@ -110,11 +191,7 @@ export function SemiCircleGauge({
 
   const trackPath = `M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`;
 
-  const renderMarkerTick = (
-    markerScore: number,
-    colorClass: string,
-    title: string
-  ) => {
+  const renderMarkerTick = (markerScore: number, colorClass: string, title: string) => {
     const inner = getArcPoint(cx, cy, radius - strokeWidth * 0.72, markerScore);
     const outer = getArcPoint(cx, cy, radius + strokeWidth * 0.72, markerScore);
 
@@ -237,15 +314,15 @@ export function SemiCircleGauge({
   );
 }
 
-interface LifeScoreMainMetricProps {
-  overall?: OverallLifeScoreSummary;
-  modules?: ModuleLifeScoreRow[];
-}
+export function LifeScoreMainMetric() {
+  const savedModules = useLifeScoreStore((state) => state.modules);
+  const error = useLifeScoreStore((state) => state.error);
+  const today = getLocalDateKey();
+  const { overall, modules } = useMemo(
+    () => getLifeScoreSummary(savedModules, today),
+    [savedModules, today]
+  );
 
-export function LifeScoreMainMetric({
-  overall = MOCK_OVERALL_SCORE,
-  modules = MOCK_MODULE_SCORES,
-}: LifeScoreMainMetricProps) {
   return (
     <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800/60 dark:bg-slate-900/40">
       {/* Header & Marker Legend */}
@@ -270,6 +347,12 @@ export function LifeScoreMainMetric({
           </span>
         </div>
       </div>
+
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
 
       {/* Primary Overall Gauges (Today, This Week, This Month) */}
       <div className="grid grid-cols-1 gap-6 pb-6 sm:grid-cols-3">
@@ -363,4 +446,3 @@ export function LifeScoreMainMetric({
     </section>
   );
 }
-

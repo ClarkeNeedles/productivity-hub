@@ -6,6 +6,8 @@
 - might as well put it in the modules folder and create a page and settings page - DONE
 	- make the back button optional for a module page
 	- use this ModulePage and ModuleSettingsPage on the dashboard
+- updated to v0.14.2
+- wire up the life-score-main metric to utilize the ported db data from the streak and habit data first - IN PROGRESS
 - need to wire up the life scoring with all of the modules using logic below - WAITING
 - Trigger syncActiveModuleWeights When Active Modules Change - WAITING
 	- Wherever your dashboard or ModuleStoresProvider reads activeModuleIds from useModulesStore, run a useEffect after fetchLifeScoreData() completes so adding or removing a module automatically rebalances weights:

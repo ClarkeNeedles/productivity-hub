@@ -14,3 +14,4 @@ These are mainly things that should be done in the future but are not functional
     - I have two heatmaps (1 for streak tracker, 1 for habit tracker), could consolodate this into a single component that each metric extends - WAITING
     - currently the metrics are not stored in the database and are only local - WAITING
         - if we ever allow the user to customize the metrics, they should be stored in a metrics row in user_modules table
+    - Consolidate shared frontend helpers in a library module, starting with duplicated local date-key formatting - WAITING

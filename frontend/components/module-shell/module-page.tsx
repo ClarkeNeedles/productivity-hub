@@ -7,10 +7,9 @@ import { ADD_MODULE_ID, type FocusedModuleId } from "@/configs/modules-config";
 
 type ModulePageProps = {
   moduleId: FocusedModuleId;
-  showBackButton?: boolean;
 };
 
-export default function ModulePage({ moduleId, showBackButton }: ModulePageProps) {
+export default function ModulePage({ moduleId }: ModulePageProps) {
   const definition = moduleId === ADD_MODULE_ID ? addModuleModule : MODULE_LIST[moduleId];
 
   // Guard safety fallback check if the module was unmounted while open
@@ -19,12 +18,7 @@ export default function ModulePage({ moduleId, showBackButton }: ModulePageProps
   const Page = definition.page;
 
   return (
-    <ModulePageFrame
-      title={definition.title}
-      backHref="/modules"
-      backLabel="Back to modules"
-      showBackButton={showBackButton}
-    >
+    <ModulePageFrame title={definition.title} backHref="/modules" backLabel="Back to modules">
       <Page />
     </ModulePageFrame>
   );
