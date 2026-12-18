@@ -1,6 +1,7 @@
-import { createStore } from 'zustand';
-import { createClient } from '@/utils/supabase/client';
-import { STREAK_COUNTER_MODULE_ID } from '@/configs/modules-config';
+import { createStore } from "zustand";
+import { createClient } from "@/utils/supabase/client";
+import { STREAK_COUNTER_MODULE_ID } from "@/configs/modules-config";
+import type { LifeScoreRegistry } from "@/providers/life-score-registry";
 
 export interface StreakStateProps {
   userId: string | null;
@@ -22,8 +23,12 @@ const supabase = createClient();
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 // Create a function that constructs the store instance on-demand
-export const createStreakStore = (initProps: Partial<StreakStateProps> = {}) => {
-  return createStore<StreakStore>((set, get) => ({
+export const createStreakStore = (
+  registry: LifeScoreRegistry,
+  initProps: Partial<StreakStateProps> = {}
+) => {
+  let resetting = false;
+  const store = createStore<StreakStore>((set, get) => ({
     userId: null,
     currentStreak: 0,
     bestStreak: 0,
@@ -38,13 +43,13 @@ export const createStreakStore = (initProps: Partial<StreakStateProps> = {}) => 
       if (!userId) return;
 
       const { data, error } = await supabase
-        .from('user_module_data')
-        .select('state')
-        .eq('user_id', userId)
-        .eq('module_id', STREAK_COUNTER_MODULE_ID)
+        .from("user_module_data")
+        .select("state")
+        .eq("user_id", userId)
+        .eq("module_id", STREAK_COUNTER_MODULE_ID)
         .single();
 
-      if (error && error.code !== 'PGRST116') {
+      if (error && error.code !== "PGRST116") {
         set({ error: error.message });
         return;
       }
@@ -78,54 +83,91 @@ export const createStreakStore = (initProps: Partial<StreakStateProps> = {}) => 
         const previousBest = dbState.best_streak ?? 0;
         const newBest = computedStreak > previousBest ? computedStreak : previousBest;
 
-        set({ 
-          currentStreak: computedStreak, 
-          bestStreak: newBest, 
+        set({
+          currentStreak: computedStreak,
+          bestStreak: newBest,
           streakStartedAt: startedAt,
           resetHistory: dbState.reset_history ?? [],
         });
 
         // If your best streak changed because time advanced, update the DB silently
         if (newBest > previousBest) {
-          await supabase.from('user_module_data').upsert({
+          await supabase.from("user_module_data").upsert({
             user_id: userId,
             module_id: STREAK_COUNTER_MODULE_ID,
             state: { ...dbState, best_streak: newBest },
-            updated_at: nowIso
+            updated_at: nowIso,
           });
         }
       } else {
         // First-time initialization setup if no row exists
-        set({ currentStreak: 0, bestStreak: 0, streakStartedAt: nowIso });
-        await supabase.from('user_module_data').upsert({
+        const { error: initError } = await supabase.from("user_module_data").upsert({
           user_id: userId,
           module_id: STREAK_COUNTER_MODULE_ID,
           state: { best_streak: 0, streak_started_at: nowIso, reset_history: [] },
-          updated_at: nowIso
+          updated_at: nowIso,
         });
+        if (initError) {
+          set({ error: initError.message });
+          return;
+        }
+        set({ currentStreak: 0, bestStreak: 0, streakStartedAt: nowIso, error: null });
       }
     },
 
     resetStreak: async () => {
       const { userId, resetHistory, bestStreak } = get();
-      if (!userId) return;
+      if (!userId || resetting) return;
 
-      const nowIso = new Date().toISOString();
-      const updatedHistory = [nowIso, ...resetHistory];
+      resetting = true;
+      try {
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const updatedHistory = [nowIso, ...resetHistory];
+        const { error } = await supabase.from("user_module_data").upsert({
+          user_id: userId,
+          module_id: STREAK_COUNTER_MODULE_ID,
+          state: {
+            best_streak: bestStreak,
+            streak_started_at: nowIso,
+            reset_history: updatedHistory,
+          },
+          updated_at: nowIso,
+        });
+        if (error) throw new Error(error.message);
 
-      // Resetting sets the anchor point to right now
-      set({ currentStreak: 0, streakStartedAt: nowIso, resetHistory: updatedHistory });
-
-      await supabase.from('user_module_data').upsert({
-        user_id: userId,
-        module_id: STREAK_COUNTER_MODULE_ID,
-        state: { 
-          best_streak: bestStreak,
-          streak_started_at: nowIso,
-          reset_history: updatedHistory
-        },
-        updated_at: nowIso
-      });
-    }
+        set({
+          currentStreak: 0,
+          streakStartedAt: nowIso,
+          resetHistory: updatedHistory,
+          error: null,
+        });
+        await registry.updateLifeScore(STREAK_COUNTER_MODULE_ID, getLocalDateKey(now));
+      } catch (error) {
+        set({ error: error instanceof Error ? error.message : "Unable to reset streak." });
+      } finally {
+        resetting = false;
+      }
+    },
   }));
+
+  registry.registerScoreCalculator(STREAK_COUNTER_MODULE_ID, (date) => {
+    const { streakStartedAt, resetHistory } = store.getState();
+    const resetDates = resetHistory.map((timestamp) => getLocalDateKey(new Date(timestamp)));
+    if (resetDates.includes(date)) return 0;
+
+    const start = streakStartedAt && getLocalDateKey(new Date(streakStartedAt));
+    return (start && start <= date) || resetDates.some((resetDate) => resetDate <= date)
+      ? 100
+      : null;
+  });
+
+  return store;
 };
+
+function getLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}

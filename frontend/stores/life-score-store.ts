@@ -1,7 +1,7 @@
 import { createStore } from "zustand";
 import { createClient } from "@/utils/supabase/client";
 import { LIFE_SCORE_MODULE_ID, type UserModuleId } from "@/configs/modules-config";
-import { getScoreCalculator, registerLifeScoreUpdater } from "@/providers/life-score-registry";
+import { type LifeScoreRegistry, type LifeScoreUpdater } from "@/providers/life-score-registry";
 
 export const DEFAULT_MODULE_WEIGHT = 50;
 
@@ -26,7 +26,7 @@ export interface LifeScoreStateProps {
 export interface LifeScoreActions {
   fetchLifeScoreData: () => Promise<void>;
   syncActiveModuleWeights: (activeModuleIds: readonly UserModuleId[]) => Promise<void>;
-  updateLifeScore: (moduleId: UserModuleId, dateKey?: string) => Promise<void>;
+  updateLifeScore: LifeScoreUpdater;
   updateModuleWeight: (moduleId: UserModuleId, weight: number) => Promise<boolean>;
 }
 
@@ -87,9 +87,10 @@ function normalizeModulesMap(rawModules: unknown): LifeScoreModulesMap {
 
 export function rebalanceWeightsForActiveModules(
   modules: LifeScoreModulesMap,
-  activeModuleIds: readonly UserModuleId[]
+  activeModuleIds: readonly UserModuleId[],
+  hasCalculator: (moduleId: UserModuleId) => boolean
 ): { nextModules: LifeScoreModulesMap; hasChanges: boolean } {
-  const scoringActiveIds = activeModuleIds.filter((id) => Boolean(getScoreCalculator(id)));
+  const scoringActiveIds = activeModuleIds.filter(hasCalculator);
   const nextModules: LifeScoreModulesMap = { ...modules };
   let hasChanges = false;
 
@@ -177,6 +178,59 @@ async function persistLifeScoreState(userId: string | null, state: PersistedLife
   if (error) throw new Error(error.message);
 }
 
+async function readLifeScoreState(userId: string) {
+  const { data, error } = await supabase
+    .from("user_module_data")
+    .select("state, updated_at")
+    .eq("user_id", userId)
+    .eq("module_id", LIFE_SCORE_MODULE_ID)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+
+  const state: PersistedLifeScoreState = data?.state
+    ? typeof data.state === "string"
+      ? JSON.parse(data.state)
+      : data.state
+    : { modules: {} };
+  if (!state || typeof state !== "object" || Array.isArray(state)) {
+    throw new Error("Stored Life Score data has an invalid format.");
+  }
+
+  return { state, updatedAt: data?.updated_at as string | null | undefined, exists: Boolean(data) };
+}
+
+async function saveLifeScoreChanges(
+  userId: string,
+  state: PersistedLifeScoreState,
+  snapshot: Awaited<ReturnType<typeof readLifeScoreState>>
+) {
+  const updated_at = new Date().toISOString();
+  if (!snapshot.exists) {
+    const { error } = await supabase.from("user_module_data").insert({
+      user_id: userId,
+      module_id: LIFE_SCORE_MODULE_ID,
+      state,
+      updated_at,
+    });
+    if (error?.code === "23505") return false;
+    if (error) throw new Error(error.message);
+    return true;
+  }
+
+  const update = supabase
+    .from("user_module_data")
+    .update({ state, updated_at })
+    .eq("user_id", userId)
+    .eq("module_id", LIFE_SCORE_MODULE_ID);
+  const guarded =
+    snapshot.updatedAt == null
+      ? update.is("updated_at", null)
+      : update.eq("updated_at", snapshot.updatedAt);
+  const { data, error } = await guarded.select("module_id").maybeSingle();
+  if (error) throw new Error(error.message);
+  return Boolean(data);
+}
+
 /**
  * Pure aggregation helpers for UI selectors / useMemo hooks
  */
@@ -218,71 +272,71 @@ export function getDailyWeightedHistory(
       return score === null ? [] : [{ date, score }];
     });
 }
-export const createLifeScoreStore = (initProps: Partial<LifeScoreStateProps> = {}) => {
+export const createLifeScoreStore = (
+  registry: LifeScoreRegistry,
+  initProps: Partial<LifeScoreStateProps> = {}
+) => {
   return createStore<LifeScoreStore>((set, get) => {
-    const updateLifeScore = async (moduleId: UserModuleId, dateKey: string = getLocalDateKey()) => {
-      // Validate user and date and module calculator
-      const { userId, modules } = get();
-      if (!userId) return;
+    let pending = Promise.resolve();
+    function enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
+      const result = pending.then(operation);
+      pending = result.then(
+        () => undefined,
+        () => undefined
+      );
+      return result;
+    }
 
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-        set({ error: "Date must use the YYYY-MM-DD format." });
-        return;
-      }
+    const updateLifeScore: LifeScoreUpdater = (moduleId, dates = getLocalDateKey()) =>
+      enqueue(async () => {
+        const { userId } = get();
+        const calculate = registry.getScoreCalculator(moduleId);
+        if (!userId || !calculate) return;
 
-      const calculator = getScoreCalculator(moduleId);
-      if (!calculator) return;
-
-      // Calculate the score for the module
-      const calculatedScore = calculator(dateKey);
-      // Get the existing score entries for the module
-      // Or create a new entry with the defaults
-      const existingModule = modules[moduleId] ?? {
-        isActive: true,
-        weight: DEFAULT_MODULE_WEIGHT,
-        scores: {},
-      };
-
-      const newScores = { ...existingModule.scores };
-      let dbChange = !(moduleId in modules);
-
-      if (calculatedScore === null) {
-        if (dateKey in newScores) {
-          delete newScores[dateKey];
-          dbChange = true;
+        const dateKeys = typeof dates === "string" ? [dates] : dates;
+        if (dateKeys.some((date) => !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
+          set({ error: "Date must use the YYYY-MM-DD format." });
+          return;
         }
-      } else {
-        const clamped = clampScore(calculatedScore);
-        if (newScores[dateKey] !== clamped) {
-          newScores[dateKey] = clamped;
-          dbChange = true;
+
+        if (!dateKeys.length) return;
+
+        try {
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            const snapshot = await readLifeScoreState(userId);
+            const { state } = snapshot;
+            const existing = state.modules?.[moduleId] ?? {
+              isActive: true,
+              weight: DEFAULT_MODULE_WEIGHT,
+              scores: {},
+            };
+            const scores = { ...existing.scores };
+            let changed = false;
+
+            for (const date of dateKeys) {
+              const calculated = calculate(date);
+              const score = calculated === null ? undefined : clampScore(calculated);
+              if (scores[date] === score) continue;
+
+              changed = true;
+              if (score === undefined) delete scores[date];
+              else scores[date] = score;
+            }
+            if (!changed) return;
+
+            const nextModules = { ...state.modules, [moduleId]: { ...existing, scores } };
+            if (await saveLifeScoreChanges(userId, { ...state, modules: nextModules }, snapshot)) {
+              set({ modules: normalizeModulesMap(nextModules), error: null });
+              return;
+            }
+          }
+          throw new Error("Life Score changed during the update. Please try again.");
+        } catch (error) {
+          set({ error: error instanceof Error ? error.message : "Unable to update life score." });
         }
-      }
+      });
 
-      if (!dbChange) return;
-
-      const newModules: LifeScoreModulesMap = {
-        ...modules,
-        [moduleId]: {
-          isActive: existingModule.isActive,
-          weight: existingModule.weight,
-          scores: newScores,
-        },
-      };
-
-      set({ modules: newModules, error: null });
-
-      try {
-        await persistLifeScoreState(userId, { modules: newModules });
-      } catch (error) {
-        set({
-          error: error instanceof Error ? error.message : "Unable to update life score.",
-        });
-      }
-    };
-
-    // Register this store's updater with the cross-store registry
-    registerLifeScoreUpdater(updateLifeScore);
+    registry.registerLifeScoreUpdater(updateLifeScore);
 
     return {
       userId: null,
@@ -290,136 +344,102 @@ export const createLifeScoreStore = (initProps: Partial<LifeScoreStateProps> = {
       error: null,
       ...initProps,
 
-      fetchLifeScoreData: async () => {
-        const { userId } = get();
-        if (!userId) return;
+      fetchLifeScoreData: () =>
+        enqueue(async () => {
+          const { userId } = get();
+          if (!userId) return;
 
-        const { data, error } = await supabase
-          .from("user_module_data")
-          .select("state")
-          .eq("user_id", userId)
-          .eq("module_id", LIFE_SCORE_MODULE_ID)
-          .maybeSingle();
+          try {
+            const { state } = await readLifeScoreState(userId);
+            set({ modules: normalizeModulesMap(state.modules), error: null });
+          } catch (error) {
+            set({ error: error instanceof Error ? error.message : "Unable to load Life Score." });
+          }
+        }),
 
-        if (error) {
-          set({ error: error.message });
-          return;
-        }
+      syncActiveModuleWeights: (activeModuleIds) =>
+        enqueue(async () => {
+          const { userId, modules } = get();
+          if (!userId) return;
 
-        if (!data?.state) return;
+          const { nextModules, hasChanges } = rebalanceWeightsForActiveModules(
+            modules,
+            activeModuleIds,
+            (id) => Boolean(registry.getScoreCalculator(id))
+          );
 
-        try {
-          const parsed = (
-            typeof data.state === "string" ? JSON.parse(data.state) : data.state
-          ) as Partial<PersistedLifeScoreState>;
+          if (!hasChanges) return;
 
-          const modules = normalizeModulesMap(parsed.modules);
-          set({ modules, error: null });
-        } catch {
-          set({ error: "Stored life score data is not valid JSON." });
-        }
-      },
+          set({ modules: nextModules, error: null });
 
-      syncActiveModuleWeights: async (activeModuleIds) => {
-        const { userId, modules } = get();
-        if (!userId) return;
-
-        const { nextModules, hasChanges } = rebalanceWeightsForActiveModules(
-          modules,
-          activeModuleIds
-        );
-
-        if (!hasChanges) return;
-
-        set({ modules: nextModules, error: null });
-
-        try {
-          await persistLifeScoreState(userId, { modules: nextModules });
-        } catch (error) {
-          set({
-            error: error instanceof Error ? error.message : "Unable to sync active module weights.",
-          });
-        }
-      },
+          try {
+            await persistLifeScoreState(userId, { modules: nextModules });
+          } catch (error) {
+            set({
+              error:
+                error instanceof Error ? error.message : "Unable to sync active module weights.",
+            });
+          }
+        }),
 
       updateLifeScore,
 
-      updateModuleWeight: async (moduleId, weight) => {
-        try {
-          if (!Number.isFinite(weight) || weight < 0 || weight > 100) {
-            throw new Error("Module weight must be between 0 and 100.");
+      updateModuleWeight: (moduleId, weight) =>
+        enqueue(async () => {
+          try {
+            if (!Number.isFinite(weight) || weight < 0 || weight > 100) {
+              throw new Error("Module weight must be between 0 and 100.");
+            }
+
+            const { userId } = get();
+            if (!userId) throw new Error("Sign in to update Life Score weights.");
+
+            const snapshot = await readLifeScoreState(userId);
+            const { state } = snapshot;
+            const modules = normalizeModulesMap(state.modules);
+            const selected = modules[moduleId];
+            if (!selected?.isActive)
+              throw new Error("Only active modules can contribute to Life Score.");
+
+            const selectedWeight = clampWeight(weight);
+            const peers = Object.entries(modules).filter(([id, module]) => {
+              return id !== moduleId && module.isActive;
+            });
+            const totalPeerWeight = peers.reduce((sum, [, module]) => sum + module.weight, 0);
+            const remaining = 100 - selectedWeight;
+            const shares = peers.map(([id, module]) => {
+              const exact =
+                remaining * (totalPeerWeight ? module.weight / totalPeerWeight : 1 / peers.length);
+              const whole = Math.floor(exact);
+              return { id, whole, fraction: exact - whole };
+            });
+            shares.sort((a, b) => b.fraction - a.fraction);
+            const leftover = remaining - shares.reduce((sum, share) => sum + share.whole, 0);
+            const nextModules = { ...state.modules };
+            nextModules[moduleId] = { ...state.modules[moduleId]!, weight: selectedWeight };
+            shares.forEach(({ id, whole }, index) => {
+              const peerId = id as UserModuleId;
+              nextModules[peerId] = {
+                ...state.modules[peerId]!,
+                weight: whole + Number(index < leftover),
+              };
+            });
+
+            if (
+              !(await saveLifeScoreChanges(userId, { ...state, modules: nextModules }, snapshot))
+            ) {
+              throw new Error("Life Score changed during the save. Try again.");
+            }
+
+            set({ modules: normalizeModulesMap(nextModules), error: null });
+            return true;
+          } catch (error) {
+            set({
+              error: error instanceof Error ? error.message : "Unable to update module weight.",
+            });
+            return false;
           }
-
-          const { userId } = get();
-          if (!userId) throw new Error("Sign in to update Life Score weights.");
-
-          const { data, error } = await supabase
-            .from("user_module_data")
-            .select("state, updated_at")
-            .eq("user_id", userId)
-            .eq("module_id", LIFE_SCORE_MODULE_ID)
-            .single();
-          if (error) throw new Error(error.message);
-
-          const state = (
-            typeof data.state === "string" ? JSON.parse(data.state) : data.state
-          ) as PersistedLifeScoreState;
-          const modules = normalizeModulesMap(state.modules);
-          const selected = modules[moduleId];
-          if (!selected?.isActive)
-            throw new Error("Only active modules can contribute to Life Score.");
-
-          const selectedWeight = clampWeight(weight);
-          const peers = Object.entries(modules).filter(([id, module]) => {
-            return id !== moduleId && module.isActive;
-          });
-          const totalPeerWeight = peers.reduce((sum, [, module]) => sum + module.weight, 0);
-          const remaining = 100 - selectedWeight;
-          const shares = peers.map(([id, module]) => {
-            const exact =
-              remaining * (totalPeerWeight ? module.weight / totalPeerWeight : 1 / peers.length);
-            const whole = Math.floor(exact);
-            return { id, whole, fraction: exact - whole };
-          });
-          shares.sort((a, b) => b.fraction - a.fraction);
-          const leftover = remaining - shares.reduce((sum, share) => sum + share.whole, 0);
-          const nextModules = { ...state.modules };
-          nextModules[moduleId] = { ...state.modules[moduleId]!, weight: selectedWeight };
-          shares.forEach(({ id, whole }, index) => {
-            const peerId = id as UserModuleId;
-            nextModules[peerId] = {
-              ...state.modules[peerId]!,
-              weight: whole + Number(index < leftover),
-            };
-          });
-
-          const update = supabase
-            .from("user_module_data")
-            .update({
-              state: { ...state, modules: nextModules },
-              updated_at: new Date().toISOString(),
-            })
-            .eq("user_id", userId)
-            .eq("module_id", LIFE_SCORE_MODULE_ID);
-          const guardedUpdate =
-            data.updated_at === null
-              ? update.is("updated_at", null)
-              : update.eq("updated_at", data.updated_at);
-          const { data: saved, error: saveError } = await guardedUpdate
-            .select("module_id")
-            .maybeSingle();
-          if (saveError) throw new Error(saveError.message);
-          if (!saved) throw new Error("Life Score changed during the save. Try again.");
-
-          set({ modules: normalizeModulesMap(nextModules), error: null });
-          return true;
-        } catch (error) {
-          set({
-            error: error instanceof Error ? error.message : "Unable to update module weight.",
-          });
-          return false;
-        }
-      },
+        }),
     };
   });
 };

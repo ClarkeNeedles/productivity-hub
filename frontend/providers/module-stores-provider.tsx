@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useRef, useContext, useEffect, type ReactNode } from "react";
+import { createContext, useState, useContext, useEffect, type ReactNode } from "react";
 import { useStore } from "zustand";
 
 // Import all module store creators
@@ -12,7 +12,14 @@ import {
   createFinancialTrackerStore,
   type FinancialTrackerStore,
 } from "@/stores/financial-tracker-store";
-import { createLifeScoreStore, type LifeScoreStore } from "@/stores/life-score-store";
+import {
+  createLifeScoreStore,
+  getLocalDateKey,
+  type LifeScoreStore,
+} from "@/stores/life-score-store";
+
+import { createLifeScoreRegistry, getScoreDateKeys } from "@/providers/life-score-registry";
+import { HABIT_TRACKER_MODULE_ID, STREAK_COUNTER_MODULE_ID } from "@/configs/modules-config";
 
 interface ModuleStores {
   streakStore: ReturnType<typeof createStreakStore>;
@@ -32,36 +39,61 @@ export const ModuleStoresProvider = ({
   children: ReactNode;
   userId: string;
 }) => {
-  const storesRef = useRef<ModuleStores>(null);
+  const [stores] = useState<ModuleStores>(() => {
+    const registry = createLifeScoreRegistry();
 
-  if (!storesRef.current) {
     // Instantiate all module stores simultaneously on mount
-    storesRef.current = {
-      streakStore: createStreakStore({ userId }),
+    return {
+      streakStore: createStreakStore(registry, { userId }),
       modulesStore: createModulesStore({ userId }),
       metricsStore: createMetricsStore(),
-      habitTrackerStore: createHabitTrackerStore({ userId }),
+      habitTrackerStore: createHabitTrackerStore(registry, { userId }),
       financialTrackerStore: createFinancialTrackerStore({ userId }),
-      lifeScoreStore: createLifeScoreStore({ userId }),
+      lifeScoreStore: createLifeScoreStore(registry, { userId }),
     }; // Instantiate
-  }
+  });
 
   // Automate hydration for all modules right here on startup
   useEffect(() => {
-    if (userId && storesRef.current) {
-      storesRef.current.streakStore.getState().fetchStreak();
-      storesRef.current.modulesStore.getState().fetchActiveModuleIds();
-      storesRef.current.habitTrackerStore.getState().fetchHabits();
-      storesRef.current.financialTrackerStore.getState().fetchFinancialData();
-      storesRef.current.lifeScoreStore.getState().fetchLifeScoreData();
-    } // Hydrate
-  }, [userId]);
+    if (!userId) return;
 
-  return (
-    <ModuleStoresContext.Provider value={storesRef.current}>
-      {children}
-    </ModuleStoresContext.Provider>
-  );
+    let cancelled = false;
+    const { streakStore, modulesStore, habitTrackerStore, financialTrackerStore, lifeScoreStore } =
+      stores;
+    void financialTrackerStore.getState().fetchFinancialData();
+    void Promise.all([
+      streakStore.getState().fetchStreak(),
+      modulesStore.getState().fetchActiveModuleIds(),
+      habitTrackerStore.getState().fetchHabits(),
+      lifeScoreStore.getState().fetchLifeScoreData(),
+    ]).then(async () => {
+      if (cancelled || modulesStore.getState().error || lifeScoreStore.getState().error) return;
+
+      const today = getLocalDateKey();
+      const { activeModuleIds } = modulesStore.getState();
+      for (const id of activeModuleIds) {
+        if (cancelled) return;
+        if (id === STREAK_COUNTER_MODULE_ID && streakStore.getState().error) continue;
+        if (id === HABIT_TRACKER_MODULE_ID && habitTrackerStore.getState().error) continue;
+
+        const { modules, updateLifeScore } = lifeScoreStore.getState();
+        const scores = modules[id]?.scores ?? {};
+        const lastDate = Object.keys(scores)
+          .sort()
+          .findLast((date) => date <= today);
+        const dates = getScoreDateKeys(lastDate ?? today, today).filter(
+          (date) => date === today || scores[date] === undefined
+        );
+        await updateLifeScore(id, dates);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stores, userId]);
+
+  return <ModuleStoresContext.Provider value={stores}>{children}</ModuleStoresContext.Provider>;
 };
 
 // Create scoped hooks so components can tap into exactly what they need
