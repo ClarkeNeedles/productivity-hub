@@ -1,13 +1,13 @@
 import { createStore } from "zustand";
 import { DEFAULT_MODULE_METRICS, MetricId } from "@/configs/metrics-config";
-import { ModuleId } from "@/configs/modules-config";
+import { UserModuleId } from "@/configs/modules-config";
 
 export interface MetricsStateProps {
-  activeModuleMetricIds: Record<ModuleId, MetricId[]>; // Keyed by ModuleId  
+  activeModuleMetricIds: Record<UserModuleId, MetricId[]>; // Keyed by UserModuleId
 }
 
 export interface MetricsActions {
-  setActiveModuleMetricIds: (moduleId: ModuleId, metricIds: MetricId[]) => void;
+  setActiveModuleMetricIds: (moduleId: UserModuleId, metricIds: MetricId[]) => void;
 }
 
 export type MetricsStore = MetricsStateProps & MetricsActions;
@@ -26,5 +26,5 @@ export const createMetricsStore = (initProps: Partial<MetricsStateProps> = {}) =
           [moduleId]: metricIds, // Safely sets or overrides selections for that ID
         },
       })),
-  }));  
+  }));
 };

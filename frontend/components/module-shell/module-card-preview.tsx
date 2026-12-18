@@ -8,10 +8,10 @@ import {
   AVAILABLE_MODULE_METRICS,
   MetricId,
 } from "@/configs/metrics-config";
-import { ModuleId } from "@/configs/modules-config";
+import { UserModuleId } from "@/configs/modules-config";
 
 type ModuleCardPreviewProps = {
-  moduleId: ModuleId;
+  moduleId: UserModuleId;
   onSelect: () => void;
 };
 

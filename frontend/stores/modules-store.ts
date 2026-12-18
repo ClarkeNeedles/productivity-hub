@@ -1,17 +1,17 @@
 import { createStore } from "zustand";
-import { MODULE_IDS, type ModuleId } from "@/configs/modules-config";
+import { USER_MODULE_IDS, type UserModuleId } from "@/configs/modules-config";
 import { createClient } from "@/utils/supabase/client";
 
 export interface ModulesStateProps {
   userId: string | null;
-  activeModuleIds: ModuleId[];
+  activeModuleIds: UserModuleId[];
   error: string | null;
 }
 
 export interface ModulesActions {
   fetchActiveModuleIds: () => Promise<void>;
-  addModuleId: (moduleId: ModuleId) => Promise<void>;
-  removeModuleId: (moduleId: ModuleId) => Promise<void>;
+  addModuleId: (moduleId: UserModuleId) => Promise<void>;
+  removeModuleId: (moduleId: UserModuleId) => Promise<void>;
 }
 
 export type ModulesStore = ModulesStateProps & ModulesActions;
@@ -46,8 +46,8 @@ export const createModulesStore = (initProps: Partial<ModulesStateProps> = {}) =
         const savedIds: string[] = data.map((row: { module_id: string }) => row.module_id);
 
         // Ignore unknown IDs so stale or invalid database rows cannot index the catalog
-        const activeModuleIds = savedIds.filter((id): id is ModuleId =>
-          MODULE_IDS.some((moduleId) => moduleId === id)
+        const activeModuleIds = savedIds.filter((id): id is UserModuleId =>
+          USER_MODULE_IDS.some((moduleId) => moduleId === id)
         );
 
         set({ activeModuleIds });
@@ -98,6 +98,5 @@ export const createModulesStore = (initProps: Partial<ModulesStateProps> = {}) =
         set({ error: "Failed to remove dashboard module placement." });
       }
     },
-
   }));
 };

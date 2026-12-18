@@ -1,18 +1,17 @@
 import type { ModuleDefinition } from "@/types/module-definition";
 import ModuleCardPreview from "@/components/module-shell/module-card-preview";
-import { MODULE_IDS } from "@/configs/modules-config";
+import { ADD_MODULE_ID, USER_MODULE_IDS, type UserModuleId } from "@/configs/modules-config";
 import { useRouter } from "next/navigation";
 import { useModulesStore } from "@/providers/module-stores-provider";
 import { useShallow } from "zustand/react/shallow";
-import { ADD_MODULE_ID } from "@/configs/modules-config";
 
 function AddModulePage() {
   const router = useRouter();
   const activeModuleIds = useModulesStore(useShallow((state) => state.activeModuleIds));
-  const availableModuleIds = MODULE_IDS.filter((id) => !activeModuleIds.includes(id));
+  const availableModuleIds = USER_MODULE_IDS.filter((id) => !activeModuleIds.includes(id));
   const addModuleId = useModulesStore((state) => state.addModuleId);
 
-  const handleAddModule = async (moduleId: (typeof MODULE_IDS)[number]) => {
+  const handleAddModule = async (moduleId: UserModuleId) => {
     await addModuleId(moduleId);
     router.push("/modules");
   };

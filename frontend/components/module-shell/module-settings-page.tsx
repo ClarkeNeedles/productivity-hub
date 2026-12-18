@@ -2,10 +2,10 @@
 
 import { ModulePageFrame } from "@/components/module-shell/module-page-frame";
 import { MODULE_LIST } from "@/configs/add-module-config";
-import type { ModuleId } from "@/configs/modules-config";
+import type { UserModuleId } from "@/configs/modules-config";
 
 type ModuleSettingsPageProps = {
-  moduleId: ModuleId;
+  moduleId: UserModuleId;
 };
 
 export default function ModuleSettingsPage({ moduleId }: ModuleSettingsPageProps) {

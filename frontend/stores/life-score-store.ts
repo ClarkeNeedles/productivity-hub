@@ -1,12 +1,8 @@
 import { createStore } from "zustand";
 import { createClient } from "@/utils/supabase/client";
-import type { ModuleId } from "@/configs/modules-config";
-import {
-  getScoreCalculator,
-  registerLifeScoreUpdater,
-} from "@/providers/life-score-registry";
+import { LIFE_SCORE_MODULE_ID, type UserModuleId } from "@/configs/modules-config";
+import { getScoreCalculator, registerLifeScoreUpdater } from "@/providers/life-score-registry";
 
-export const LIFE_SCORE_MODULE_ID = "life-score";
 export const DEFAULT_MODULE_WEIGHT = 50;
 
 export type ModuleLifeScoreData = {
@@ -15,7 +11,7 @@ export type ModuleLifeScoreData = {
   scores: Record<string, number>; // Keyed by YYYY-MM-DD -> Integer 0-100
 };
 
-export type LifeScoreModulesMap = Partial<Record<ModuleId, ModuleLifeScoreData>>;
+export type LifeScoreModulesMap = Partial<Record<UserModuleId, ModuleLifeScoreData>>;
 
 type PersistedLifeScoreState = {
   modules: LifeScoreModulesMap;
@@ -29,9 +25,9 @@ export interface LifeScoreStateProps {
 
 export interface LifeScoreActions {
   fetchLifeScoreData: () => Promise<void>;
-  syncActiveModuleWeights: (activeModuleIds: readonly ModuleId[]) => Promise<void>;
-  updateLifeScore: (moduleId: ModuleId, dateKey?: string) => Promise<void>;
-  updateModuleWeight: (moduleId: ModuleId, weight: number) => Promise<void>;
+  syncActiveModuleWeights: (activeModuleIds: readonly UserModuleId[]) => Promise<void>;
+  updateLifeScore: (moduleId: UserModuleId, dateKey?: string) => Promise<void>;
+  updateModuleWeight: (moduleId: UserModuleId, weight: number) => Promise<void>;
 }
 
 export type LifeScoreStore = LifeScoreStateProps & LifeScoreActions;
@@ -70,9 +66,7 @@ function normalizeModulesMap(rawModules: unknown): LifeScoreModulesMap {
 
     const scores: Record<string, number> = {};
     if (typeof entry.scores === "object" && entry.scores !== null) {
-      for (const [dateKey, rawScore] of Object.entries(
-        entry.scores as Record<string, unknown>
-      )) {
+      for (const [dateKey, rawScore] of Object.entries(entry.scores as Record<string, unknown>)) {
         if (
           /^\d{4}-\d{2}-\d{2}$/.test(dateKey) &&
           typeof rawScore === "number" &&
@@ -85,7 +79,7 @@ function normalizeModulesMap(rawModules: unknown): LifeScoreModulesMap {
 
     const isActive = typeof entry.isActive === "boolean" ? entry.isActive : false;
 
-    normalized[rawId as ModuleId] = { isActive, weight, scores };
+    normalized[rawId as UserModuleId] = { isActive, weight, scores };
   }
 
   return normalized;
@@ -93,14 +87,14 @@ function normalizeModulesMap(rawModules: unknown): LifeScoreModulesMap {
 
 export function rebalanceWeightsForActiveModules(
   modules: LifeScoreModulesMap,
-  activeModuleIds: readonly ModuleId[]
+  activeModuleIds: readonly UserModuleId[]
 ): { nextModules: LifeScoreModulesMap; hasChanges: boolean } {
   const scoringActiveIds = activeModuleIds.filter((id) => Boolean(getScoreCalculator(id)));
   const nextModules: LifeScoreModulesMap = { ...modules };
   let hasChanges = false;
 
   // Mark any modules no longer in activeModuleIds as inactive while preserving historical scores
-  for (const [id, data] of Object.entries(nextModules) as [ModuleId, ModuleLifeScoreData][]) {
+  for (const [id, data] of Object.entries(nextModules) as [UserModuleId, ModuleLifeScoreData][]) {
     if (!scoringActiveIds.includes(id) && (data.isActive || data.weight !== 0)) {
       nextModules[id] = { ...data, isActive: false, weight: 0 };
       hasChanges = true;
@@ -226,10 +220,7 @@ export function getDailyWeightedHistory(
 }
 export const createLifeScoreStore = (initProps: Partial<LifeScoreStateProps> = {}) => {
   return createStore<LifeScoreStore>((set, get) => {
-    const updateLifeScore = async (
-      moduleId: ModuleId,
-      dateKey: string = getLocalDateKey()
-    ) => {
+    const updateLifeScore = async (moduleId: UserModuleId, dateKey: string = getLocalDateKey()) => {
       // Validate user and date and module calculator
       const { userId, modules } = get();
       if (!userId) return;
@@ -346,8 +337,7 @@ export const createLifeScoreStore = (initProps: Partial<LifeScoreStateProps> = {
           await persistLifeScoreState(userId, { modules: nextModules });
         } catch (error) {
           set({
-            error:
-              error instanceof Error ? error.message : "Unable to sync active module weights.",
+            error: error instanceof Error ? error.message : "Unable to sync active module weights.",
           });
         }
       },
@@ -380,8 +370,7 @@ export const createLifeScoreStore = (initProps: Partial<LifeScoreStateProps> = {
           await persistLifeScoreState(get().userId, { modules: nextModules });
         } catch (error) {
           set({
-            error:
-              error instanceof Error ? error.message : "Unable to update module weight.",
+            error: error instanceof Error ? error.message : "Unable to update module weight.",
           });
         }
       },

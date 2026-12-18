@@ -8,7 +8,7 @@ import {
   STREAK_COUNTER_MODULE_ID,
   TODO_LIST_MODULE_ID,
   FINANCIAL_TRACKER_MODULE_ID,
-  type ModuleId,
+  type UserModuleId,
 } from "@/configs/modules-config";
 
 export const MODULE_LIST = {
@@ -16,4 +16,4 @@ export const MODULE_LIST = {
   [STREAK_COUNTER_MODULE_ID]: streakCounterModule,
   [TODO_LIST_MODULE_ID]: todoListModule,
   [FINANCIAL_TRACKER_MODULE_ID]: financialTrackerModule,
-} satisfies Record<ModuleId, ModuleDefinition>;
+} satisfies Record<UserModuleId, ModuleDefinition>;
