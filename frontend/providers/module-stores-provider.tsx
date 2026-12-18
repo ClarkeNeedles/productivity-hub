@@ -41,15 +41,18 @@ export const ModuleStoresProvider = ({
 }) => {
   const [stores] = useState<ModuleStores>(() => {
     const registry = createLifeScoreRegistry();
+    const lifeScoreStore = createLifeScoreStore(registry, { userId });
 
     // Instantiate all module stores simultaneously on mount
     return {
-      streakStore: createStreakStore(registry, { userId }),
-      modulesStore: createModulesStore({ userId }),
+      modulesStore: createModulesStore({ userId }, (ids) =>
+        lifeScoreStore.getState().syncActiveModuleWeights(ids)
+      ),
       metricsStore: createMetricsStore(),
+      streakStore: createStreakStore(registry, { userId }),
       habitTrackerStore: createHabitTrackerStore(registry, { userId }),
       financialTrackerStore: createFinancialTrackerStore({ userId }),
-      lifeScoreStore: createLifeScoreStore(registry, { userId }),
+      lifeScoreStore,
     }; // Instantiate
   });
 

@@ -12,7 +12,7 @@
 - need to wire up the life scoring with all of the modules using logic below - DONE
 - register the calculate functions with the life-score-registry for each module and call the updateLifeScore when the relevant module data changes - DONE
 - updated to v0.15.1
-- Trigger syncActiveModuleWeights When Active Modules Change - WAITING
+- Trigger syncActiveModuleWeights When Active Modules Change - DONE
 	- Wherever your dashboard or ModuleStoresProvider reads activeModuleIds from useModulesStore, run a useEffect after fetchLifeScoreData() completes so adding or removing a module automatically rebalances weights:
 ```tsx
 const activeModuleIds = useModulesStore(useShallow((state) => state.activeModuleIds));
@@ -22,6 +22,7 @@ useEffect(() => {
   void syncActiveModuleWeights(activeModuleIds);
 }, [activeModuleIds, syncActiveModuleWeights]);
 ```
+- updated to V0.15.2
 - we should have a heatmap metric for the daily life score - WAITING
 - need to update the register_module.py flow? - WAITING
 	- maybe just add a commented out code line to register the calculate function and cal the updateLifeScore if the module is going to be contributing to the life score

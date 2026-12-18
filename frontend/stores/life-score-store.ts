@@ -85,97 +85,64 @@ function normalizeModulesMap(rawModules: unknown): LifeScoreModulesMap {
   return normalized;
 }
 
+function distributeWeight(budget: number, weights: readonly number[]): number[] {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const shares = weights.map((weight, index) => {
+    const exact = total > 0 ? (budget * weight) / total : budget / weights.length;
+    const whole = Math.floor(exact);
+    return { index, whole, fraction: exact - whole };
+  });
+  const result = shares.map(({ whole }) => whole);
+  const leftover = budget - result.reduce((sum, weight) => sum + weight, 0);
+  shares.sort((a, b) => b.fraction - a.fraction);
+  for (const { index } of shares.slice(0, leftover)) result[index] += 1;
+  return result;
+}
+
 export function rebalanceWeightsForActiveModules(
   modules: LifeScoreModulesMap,
   activeModuleIds: readonly UserModuleId[],
   hasCalculator: (moduleId: UserModuleId) => boolean
 ): { nextModules: LifeScoreModulesMap; hasChanges: boolean } {
-  const scoringActiveIds = activeModuleIds.filter(hasCalculator);
-  const nextModules: LifeScoreModulesMap = { ...modules };
+  const scoringIds = new Set(activeModuleIds.filter(hasCalculator));
+  const nextModules = { ...modules };
   let hasChanges = false;
+  let removedActive = false;
 
-  // Mark any modules no longer in activeModuleIds as inactive while preserving historical scores
-  for (const [id, data] of Object.entries(nextModules) as [UserModuleId, ModuleLifeScoreData][]) {
-    if (!scoringActiveIds.includes(id) && (data.isActive || data.weight !== 0)) {
-      nextModules[id] = { ...data, isActive: false, weight: 0 };
-      hasChanges = true;
-    }
-  }
-
-  if (scoringActiveIds.length === 0) {
-    return { nextModules, hasChanges };
-  }
-
-  // Separate modules that were already active vs newly added or re-added (isActive === false)
-  const continuingActive = scoringActiveIds.filter((id) => nextModules[id]?.isActive === true);
-  const newlyActivated = scoringActiveIds.filter((id) => nextModules[id]?.isActive !== true);
-
-  if (newlyActivated.length === 0) {
-    // Only removals occurred—proportionally scale continuing active weights to sum to 100
-    const currentSum = continuingActive.reduce((sum, id) => sum + nextModules[id]!.weight, 0);
-    if (currentSum !== 100 && currentSum > 0) {
-      let allocated = 0;
-      continuingActive.forEach((id, idx) => {
-        const scaled =
-          idx === continuingActive.length - 1
-            ? 100 - allocated
-            : Math.round((nextModules[id]!.weight / currentSum) * 100);
-        allocated += scaled;
-        if (nextModules[id]!.weight !== scaled) {
-          nextModules[id] = { ...nextModules[id]!, weight: scaled };
-          hasChanges = true;
-        }
-      });
-    }
-    return { nextModules, hasChanges };
-  }
-
-  // New or re-added modules: allocate equal share (100 / N) to newly activated ones
-  // and scale continuing active modules proportionally into the remaining budget
-  const equalShare = Math.round(100 / scoringActiveIds.length);
-  const newModulesTotal = equalShare * newlyActivated.length;
-  const remainingBudget = Math.max(0, 100 - newModulesTotal);
-  const continuingSum = continuingActive.reduce((sum, id) => sum + nextModules[id]!.weight, 0);
-
-  let allocated = 0;
-  for (const id of newlyActivated) {
-    const existingData = nextModules[id] ?? { isActive: false, weight: 0, scores: {} };
-    nextModules[id] = { ...existingData, isActive: true, weight: equalShare };
-    allocated += equalShare;
+  function setWeight(id: UserModuleId, isActive: boolean, weight: number) {
+    const existing = modules[id];
+    if (existing?.isActive === isActive && existing.weight === weight) return;
+    nextModules[id] = { scores: {}, ...existing, isActive, weight };
     hasChanges = true;
   }
 
-  continuingActive.forEach((id, idx) => {
-    const isLast = idx === continuingActive.length - 1;
-    const scaled = isLast
-      ? 100 - allocated
-      : continuingSum > 0
-        ? Math.round((nextModules[id]!.weight / continuingSum) * remainingBudget)
-        : Math.round(remainingBudget / continuingActive.length);
-    allocated += scaled;
-    if (nextModules[id]!.weight !== scaled) {
-      nextModules[id] = { ...nextModules[id]!, weight: scaled };
-      hasChanges = true;
-    }
-  });
+  for (const id of Object.keys(modules) as UserModuleId[]) {
+    if (scoringIds.has(id)) continue;
+    removedActive ||= modules[id]?.isActive === true;
+    setWeight(id, false, 0);
+  }
 
-  return { nextModules, hasChanges };
-}
+  const continuing = [...scoringIds].filter((id) => modules[id]?.isActive);
+  const incoming = [...scoringIds].filter((id) => !modules[id]?.isActive);
+  if (!incoming.length && continuing.length === 1 && !removedActive) {
+    return { nextModules, hasChanges };
+  }
 
-async function persistLifeScoreState(userId: string | null, state: PersistedLifeScoreState) {
-  if (!userId) return;
-
-  const { error } = await supabase.from("user_module_data").upsert(
-    {
-      user_id: userId,
-      module_id: LIFE_SCORE_MODULE_ID,
-      state,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,module_id" }
+  const incomingBudget = scoringIds.size
+    ? Math.round((100 * incoming.length) / scoringIds.size)
+    : 0;
+  const incomingWeights = distributeWeight(
+    incomingBudget,
+    incoming.map(() => 0)
+  );
+  const continuingWeights = distributeWeight(
+    100 - incomingBudget,
+    continuing.map((id) => modules[id]?.weight ?? 0)
   );
 
-  if (error) throw new Error(error.message);
+  incoming.forEach((id, index) => setWeight(id, true, incomingWeights[index]));
+  continuing.forEach((id, index) => setWeight(id, true, continuingWeights[index]));
+  return { nextModules, hasChanges };
 }
 
 async function readLifeScoreState(userId: string) {
@@ -359,21 +326,42 @@ export const createLifeScoreStore = (
 
       syncActiveModuleWeights: (activeModuleIds) =>
         enqueue(async () => {
-          const { userId, modules } = get();
+          const { userId } = get();
           if (!userId) return;
 
-          const { nextModules, hasChanges } = rebalanceWeightsForActiveModules(
-            modules,
-            activeModuleIds,
-            (id) => Boolean(registry.getScoreCalculator(id))
-          );
-
-          if (!hasChanges) return;
-
-          set({ modules: nextModules, error: null });
-
           try {
-            await persistLifeScoreState(userId, { modules: nextModules });
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+              const snapshot = await readLifeScoreState(userId);
+              const { state } = snapshot;
+              const modules = normalizeModulesMap(state.modules);
+              const { nextModules, hasChanges } = rebalanceWeightsForActiveModules(
+                modules,
+                activeModuleIds,
+                (id) => Boolean(registry.getScoreCalculator(id))
+              );
+
+              if (!hasChanges) return;
+
+              const savedModules = { ...state.modules };
+              for (const id of Object.keys(nextModules) as UserModuleId[]) {
+                const next = nextModules[id];
+                if (next && next !== modules[id]) {
+                  savedModules[id] = {
+                    ...next,
+                    ...savedModules[id],
+                    weight: next.weight,
+                    isActive: next.isActive,
+                  };
+                }
+              }
+              if (
+                await saveLifeScoreChanges(userId, { ...state, modules: savedModules }, snapshot)
+              ) {
+                set({ modules: nextModules, error: null });
+                return;
+              }
+            }
+            throw new Error("Life Score changed during the weight sync. Please reload to retry.");
           } catch (error) {
             set({
               error:
@@ -405,23 +393,17 @@ export const createLifeScoreStore = (
             const peers = Object.entries(modules).filter(([id, module]) => {
               return id !== moduleId && module.isActive;
             });
-            const totalPeerWeight = peers.reduce((sum, [, module]) => sum + module.weight, 0);
-            const remaining = 100 - selectedWeight;
-            const shares = peers.map(([id, module]) => {
-              const exact =
-                remaining * (totalPeerWeight ? module.weight / totalPeerWeight : 1 / peers.length);
-              const whole = Math.floor(exact);
-              return { id, whole, fraction: exact - whole };
-            });
-            shares.sort((a, b) => b.fraction - a.fraction);
-            const leftover = remaining - shares.reduce((sum, share) => sum + share.whole, 0);
+            const peerWeights = distributeWeight(
+              100 - selectedWeight,
+              peers.map(([, module]) => module.weight)
+            );
             const nextModules = { ...state.modules };
             nextModules[moduleId] = { ...state.modules[moduleId]!, weight: selectedWeight };
-            shares.forEach(({ id, whole }, index) => {
+            peers.forEach(([id], index) => {
               const peerId = id as UserModuleId;
               nextModules[peerId] = {
                 ...state.modules[peerId]!,
-                weight: whole + Number(index < leftover),
+                weight: peerWeights[index],
               };
             });
 
