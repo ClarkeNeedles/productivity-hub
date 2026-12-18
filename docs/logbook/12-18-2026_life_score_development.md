@@ -23,7 +23,30 @@ useEffect(() => {
 }, [activeModuleIds, syncActiveModuleWeights]);
 ```
 - updated to V0.15.2
-- we should have a heatmap metric for the daily life score - WAITING
+- create a line graph for the life score over a year - DONE
+- life score module v1 is now completed
+- updated to v0.16.0
 - need to update the register_module.py flow? - WAITING
 	- maybe just add a commented out code line to register the calculate function and cal the updateLifeScore if the module is going to be contributing to the life score
 	- it could be an option for the module that a user can opt out of
+- SMART Goal Tracker
+	- Progress toward longer-term commitments
+	- Completed 2 of 3 practice sets by Wednesday’s checkpoint → 67
+- Focus Sessions
+	- Time spent on work you planned to do
+	- Logged 45 of 60 planned focus minutes → 75
+- Study Review Queue
+	- Follow-through on material scheduled for review
+	- Reviewed 8 of 10 items due today → 80
+- To-Do List with priorities
+	- Completion of tasks you committed to for the day
+	- Finished the 3-point priority task and missed a 1-point task → 75
+- Workout Planner	
+	- Follow-through on a structured training plan
+	- Completed 3 of 4 planned exercises → 75. Rest days have no score.
+- Chores & Maintenance
+	- Follow-through on occasional responsibilities
+	- Completed 2 of 3 chores due today → 67
+- Weekly Review
+	- Whether you reviewed your progress and planned the next week
+	- Completed 3 of 4 review steps on Sunday → 75

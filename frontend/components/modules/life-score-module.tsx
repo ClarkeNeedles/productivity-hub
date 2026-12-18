@@ -6,6 +6,7 @@ import { MODULE_LIST } from "@/configs/add-module-config";
 import type { UserModuleId } from "@/configs/modules-config";
 import { useLifeScoreStore } from "@/providers/module-stores-provider";
 import { LifeScoreMainMetric } from "@/components/metrics/life-score-main-metric";
+import { LifeScoreGraphMetric } from "@/components/metrics/life-score-graph-metric";
 import { ModulePageFrame } from "@/components/module-shell/module-page-frame";
 
 export function LifeScorePage() {
@@ -30,6 +31,7 @@ export function LifeScorePage() {
         </div>
 
         <LifeScoreMainMetric />
+        <LifeScoreGraphMetric />
       </section>
     </ModulePageFrame>
   );
