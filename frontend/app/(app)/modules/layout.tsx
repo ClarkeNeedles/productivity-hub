@@ -1,22 +1,3 @@
-import { ModuleStoresProvider } from '@/providers/module-stores-provider'
-import { createClient } from '@/utils/supabase/server'
-import { redirect } from 'next/navigation'
-
-export default async function ModulesLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient()
-
-  // This is okay because the middleware already caches the user session
-  const { data: { user } } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  return (
-    <ModuleStoresProvider userId={user.id}>
-      <div className="modules-route-container">
-        {children}
-      </div>
-    </ModuleStoresProvider>
-  )
+export default function ModulesLayout({ children }: { children: React.ReactNode }) {
+  return <div className="modules-route-container">{children}</div>;
 }

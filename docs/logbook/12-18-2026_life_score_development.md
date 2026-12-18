@@ -1,9 +1,11 @@
 - need to add the LIFE_SCORE_MODULE_ID as an id for the database - DONE
 - we should reorganize the modules config file to have the user_module_ids and system_module_IDS - DONE
-- creating all of the data from the data already aggregated for streak and habit modules - IN PROGRESS
+- updated to v0.14.1
+- creating all of the data from the data already aggregated for streak and habit modules - DONE
 	- created a backfill button component we can use for the streak data porting
-- might as well put it in the modules folder and create a page and settings page - WAITING
+- might as well put it in the modules folder and create a page and settings page - DONE
 	- make the back button optional for a module page
+	- use this ModulePage and ModuleSettingsPage on the dashboard
 - need to wire up the life scoring with all of the modules using logic below - WAITING
 - Trigger syncActiveModuleWeights When Active Modules Change - WAITING
 	- Wherever your dashboard or ModuleStoresProvider reads activeModuleIds from useModulesStore, run a useEffect after fetchLifeScoreData() completes so adding or removing a module automatically rebalances weights:
