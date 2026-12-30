@@ -224,21 +224,29 @@ export function getWeightedScoreForDate(
 export function getDailyWeightedHistory(
   modules: LifeScoreModulesMap
 ): Array<{ date: string; score: number }> {
-  const allDates = new Set<string>();
-  for (const modData of Object.values(modules)) {
-    if (!modData || !modData.isActive) continue;
-    for (const dateKey of Object.keys(modData.scores)) {
-      allDates.add(dateKey);
-    }
-  }
+  const contributors = Object.values(modules).filter((data) => data?.isActive && data.weight > 0);
+  const [first] = contributors;
+  if (!first) return [];
 
-  return Array.from(allDates)
-    .sort((a, b) => a.localeCompare(b))
+  const excluded = Object.values(modules).filter(
+    (data) => data && (!data.isActive || data.weight <= 0)
+  );
+
+  return Object.keys(first.scores)
+    .sort()
     .flatMap((date) => {
+      if (
+        contributors.some((data) => typeof data.scores[date] !== "number") ||
+        excluded.some((data) => typeof data.scores[date] === "number")
+      ) {
+        return [];
+      }
+
       const score = getWeightedScoreForDate(modules, date);
       return score === null ? [] : [{ date, score }];
     });
 }
+
 export const createLifeScoreStore = (
   registry: LifeScoreRegistry,
   initProps: Partial<LifeScoreStateProps> = {}

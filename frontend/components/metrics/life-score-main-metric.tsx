@@ -18,12 +18,9 @@ export interface OverallLifeScoreSummary {
   month: ScorePeriodMetrics;
 }
 
-export interface ModuleLifeScoreRow {
+export interface ModuleLifeScoreRow extends OverallLifeScoreSummary {
   moduleId: string;
   title: string;
-  day: number | null;
-  week: number | null;
-  month: number | null;
 }
 
 type ScoreTotals = {
@@ -68,7 +65,7 @@ function summarizePeriods(
   let best: number | null = null;
 
   for (const [key, totals] of periods) {
-    if (key >= currentKey) continue;
+    if (key > currentKey) continue;
 
     const average = totals.sum / totals.count;
     addScore(history, average);
@@ -82,17 +79,16 @@ function summarizePeriods(
   };
 }
 
-function getLifeScoreSummary(savedModules: LifeScoreModulesMap, today: string) {
+function summarizeHistory(entries: Iterable<readonly [string, number]>, today: string) {
   const weekStart = getWeekStart(today);
   const month = today.slice(0, 7);
-  const monthStart = `${month}-01`;
   const weeks = new Map<string, ScoreTotals>();
   const months = new Map<string, ScoreTotals>();
   const days = { sum: 0, count: 0 };
   let todayScore: number | null = null;
   let bestDay: number | null = null;
 
-  for (const { date, score } of getDailyWeightedHistory(savedModules)) {
+  for (const [date, score] of entries) {
     if (date > today || !Number.isFinite(Date.parse(`${date}T00:00:00Z`))) continue;
 
     addScore(days, score);
@@ -103,31 +99,27 @@ function getLifeScoreSummary(savedModules: LifeScoreModulesMap, today: string) {
     addPeriodScore(months, date.slice(0, 7), score);
   }
 
-  const overall: OverallLifeScoreSummary = {
+  return {
     day: { current: todayScore, allTimeAverage: getAverage(days), allTimeBest: bestDay },
     week: summarizePeriods(weeks, weekStart),
     month: summarizePeriods(months, month),
   };
+}
 
+function getLifeScoreSummary(savedModules: LifeScoreModulesMap, today: string) {
+  const overall = summarizeHistory(
+    getDailyWeightedHistory(savedModules).map(({ date, score }) => [date, score] as const),
+    today
+  );
   const modules: ModuleLifeScoreRow[] = [];
   for (const moduleId of USER_MODULE_IDS) {
     const moduleData = savedModules[moduleId];
     if (!moduleData?.isActive || moduleData.weight <= 0) continue;
 
-    const weekScores = { sum: 0, count: 0 };
-    const monthScores = { sum: 0, count: 0 };
-    for (const [date, score] of Object.entries(moduleData.scores)) {
-      if (date > today || !Number.isFinite(Date.parse(`${date}T00:00:00Z`))) continue;
-      if (date >= weekStart) addScore(weekScores, score);
-      if (date >= monthStart) addScore(monthScores, score);
-    }
-
     modules.push({
       moduleId,
       title: MODULE_LIST[moduleId].title,
-      day: moduleData.scores[today] ?? null,
-      week: getAverage(weekScores),
-      month: getAverage(monthScores),
+      ...summarizeHistory(Object.entries(moduleData.scores), today),
     });
   }
 
@@ -255,21 +247,19 @@ export function SemiCircleGauge({
           )}
 
           {/* All-Time Average Marker */}
-          {isLarge &&
-            averageMarker !== null &&
+          {averageMarker !== null &&
             renderMarkerTick(
               averageMarker,
               "stroke-slate-500 dark:stroke-slate-400",
-              `All-time average: ${Math.round(averageMarker)}`
+              `Average: ${Math.round(averageMarker)}`
             )}
 
           {/* All-Time Best Marker */}
-          {isLarge &&
-            bestMarker !== null &&
+          {bestMarker !== null &&
             renderMarkerTick(
               bestMarker,
               "stroke-amber-500 dark:stroke-amber-400",
-              `All-time best: ${Math.round(bestMarker)}`
+              `Best: ${Math.round(bestMarker)}`
             )}
         </svg>
 
@@ -295,8 +285,8 @@ export function SemiCircleGauge({
         </span>
       )}
 
-      {/* Marker Readout Footer for Large Gauges */}
-      {isLarge && (averageMarker !== null || bestMarker !== null) && (
+      {/* Marker Readout */}
+      {(averageMarker !== null || bestMarker !== null) && (
         <div className="mt-2 flex items-center gap-3 text-[11px] font-medium tabular-nums">
           {averageMarker !== null && (
             <span className="flex items-center gap-1 text-slate-500 dark:text-slate-400">
@@ -332,18 +322,18 @@ export function LifeScoreMainMetric() {
             Life Score Overview
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Combined performance across active modules
+            History matching the current contributing modules
           </p>
         </div>
 
         <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-0.5 rounded-full bg-slate-500 dark:bg-slate-400" />
-            All-time avg
+            Avg
           </span>
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-0.5 rounded-full bg-amber-500 dark:bg-amber-400" />
-            All-time best
+            Best
           </span>
         </div>
       </div>
@@ -421,21 +411,36 @@ export function LifeScoreMainMetric() {
                     <span className="mb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase sm:hidden dark:text-slate-500">
                       Today
                     </span>
-                    <SemiCircleGauge value={mod.day} size="sm" />
+                    <SemiCircleGauge
+                      value={mod.day.current}
+                      averageMarker={mod.day.allTimeAverage}
+                      bestMarker={mod.day.allTimeBest}
+                      size="sm"
+                    />
                   </div>
 
                   <div className="flex flex-col items-center">
                     <span className="mb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase sm:hidden dark:text-slate-500">
                       Week
                     </span>
-                    <SemiCircleGauge value={mod.week} size="sm" />
+                    <SemiCircleGauge
+                      value={mod.week.current}
+                      averageMarker={mod.week.allTimeAverage}
+                      bestMarker={mod.week.allTimeBest}
+                      size="sm"
+                    />
                   </div>
 
                   <div className="flex flex-col items-center">
                     <span className="mb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase sm:hidden dark:text-slate-500">
                       Month
                     </span>
-                    <SemiCircleGauge value={mod.month} size="sm" />
+                    <SemiCircleGauge
+                      value={mod.month.current}
+                      averageMarker={mod.month.allTimeAverage}
+                      bestMarker={mod.month.allTimeBest}
+                      size="sm"
+                    />
                   </div>
                 </div>
               </div>

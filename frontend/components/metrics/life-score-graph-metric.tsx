@@ -97,7 +97,7 @@ export function LifeScoreGraphMetric() {
 
       {points.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-          No weekly Life Score averages yet.
+          No scored weeks match the current contributing modules.
         </p>
       ) : (
         <svg
