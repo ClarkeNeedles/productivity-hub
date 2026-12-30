@@ -13,28 +13,34 @@ const MONTH_LABELS = [
 ];
 const PLOT = { left: 42, top: 12, width: 698, height: 190 };
 const DAY_MS = 86_400_000;
-const WEEK_MS = 7 * DAY_MS;
-const WEEK_DATE = new Intl.DateTimeFormat("en", {
+type GraphType = "Weekly" | "Monthly";
+const PERIOD_DATE = new Intl.DateTimeFormat("en", {
   month: "short",
   day: "numeric",
   timeZone: "UTC",
 });
 
-function getWeeklyAverages(history: ReturnType<typeof getDailyWeightedHistory>) {
-  const weeks = new Map<number, { sum: number; count: number }>();
+function getPeriodAverages(history: ReturnType<typeof getDailyWeightedHistory>, type: GraphType) {
+  const periods = new Map<number, { sum: number; count: number }>();
   for (const { date, score } of history) {
     const day = new Date(`${date}T00:00:00Z`);
     if (!Number.isFinite(day.getTime())) continue;
 
     const daysSinceMonday = (day.getUTCDay() + 6) % 7;
-    const start = day.getTime() - daysSinceMonday * DAY_MS;
-    const totals = weeks.get(start) ?? { sum: 0, count: 0 };
-    weeks.set(start, { sum: totals.sum + score, count: totals.count + 1 });
+    const start =
+      type === "Weekly"
+        ? day.getTime() - daysSinceMonday * DAY_MS
+        : Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1);
+    const totals = periods.get(start) ?? { sum: 0, count: 0 };
+    periods.set(start, { sum: totals.sum + score, count: totals.count + 1 });
   }
 
-  return Array.from(weeks, ([start, { sum, count }]) => ({
+  return Array.from(periods, ([start, { sum, count }]) => ({
     start,
-    end: start + 6 * DAY_MS,
+    end:
+      type === "Weekly"
+        ? start + 6 * DAY_MS
+        : Date.UTC(new Date(start).getUTCFullYear(), new Date(start).getUTCMonth() + 1, 0),
     average: sum / count,
     count,
   }));
@@ -43,9 +49,11 @@ function getWeeklyAverages(history: ReturnType<typeof getDailyWeightedHistory>) 
 export function LifeScoreGraphMetric() {
   const modules = useLifeScoreStore((state) => state.modules);
   const [selectedYear, setSelectedYear] = useState<string>();
+  const [type, setType] = useState<GraphType>("Weekly");
+  const typeInputId = useId();
   const yearInputId = useId();
   const history = useMemo(() => getDailyWeightedHistory(modules), [modules]);
-  const weeks = useMemo(() => getWeeklyAverages(history), [history]);
+  const periods = useMemo(() => getPeriodAverages(history, type), [history, type]);
   const years = useMemo(
     () => [...new Set(history.map(({ date }) => date.slice(0, 4)))].sort().reverse(),
     [history]
@@ -58,16 +66,16 @@ export function LifeScoreGraphMetric() {
 
   const now = new Date();
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const points = weeks
+  const points = periods
     .filter(({ start, end }) => start <= yearEnd && end >= yearStart)
-    .map((week) => ({
-      ...week,
-      time: (Math.max(week.start, yearStart) + Math.min(week.end, yearEnd)) / 2,
+    .map((period) => ({
+      ...period,
+      time: (Math.max(period.start, yearStart) + Math.min(period.end, yearEnd)) / 2,
     }));
   const line = points
     .map(({ start, time, average }, index) => {
       const previous = points[index - 1];
-      const command = previous && start - previous.start === WEEK_MS ? "L" : "M";
+      const command = previous && start === previous.end + DAY_MS ? "L" : "M";
       return `${command}${x(time)},${y(average)}`;
     })
     .join(" ");
@@ -76,10 +84,20 @@ export function LifeScoreGraphMetric() {
     <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800/60 dark:bg-slate-900/40">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-bold tracking-wider text-slate-900 uppercase dark:text-white">
-          Weekly Life Score Averages
+          {type} Life Score Averages
         </h2>
         {year && (
-          <div className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+            <label htmlFor={typeInputId}>Type</label>
+            <select
+              id={typeInputId}
+              value={type}
+              onChange={(event) => setType(event.target.value === "Monthly" ? "Monthly" : "Weekly")}
+              className="me-2 rounded-lg border border-slate-200 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-900"
+            >
+              <option>Weekly</option>
+              <option>Monthly</option>
+            </select>
             <label htmlFor={yearInputId}>Year</label>
             <select
               id={yearInputId}
@@ -97,12 +115,12 @@ export function LifeScoreGraphMetric() {
 
       {points.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-          No scored weeks match the current contributing modules.
+          No scored {type === "Weekly" ? "weeks" : "months"} match the current contributing modules.
         </p>
       ) : (
         <svg
           role="img"
-          aria-label={`Weekly Life Score averages in ${year}, on a scale from 0 to 100`}
+          aria-label={`${type} Life Score averages in ${year}, on a scale from 0 to 100`}
           viewBox="0 0 752 228"
           className="block h-auto w-full"
         >
@@ -152,7 +170,7 @@ export function LifeScoreGraphMetric() {
               className="fill-blue-600 dark:fill-blue-400"
             >
               <title>
-                {`${WEEK_DATE.format(start)}–${WEEK_DATE.format(end)} · ${Math.round(average)} average · ${count} of 7 days scored${start <= today && today <= end ? " · In progress" : ""}`}
+                {`${PERIOD_DATE.format(start)}–${PERIOD_DATE.format(end)} · ${Math.round(average)} average · ${count} of ${(end - start) / DAY_MS + 1} days scored${start <= today && today <= end ? " · In progress" : ""}`}
               </title>
             </circle>
           ))}
